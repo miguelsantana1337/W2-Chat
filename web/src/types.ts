@@ -1,0 +1,102 @@
+export type LeadStatus =
+  | "collecting"
+  | "awaiting_proof"
+  | "awaiting_validation"
+  | "validated"
+  | "rejected"
+  | "disqualified";
+
+export interface LeadAnswer {
+  question_key: string;
+  answer: string;
+  answered_at: string;
+}
+
+export interface LeadMedia {
+  media_type: string;
+  media_url: string | null;
+  received_at: string;
+}
+
+export interface Lead {
+  id: string;
+  status: LeadStatus;
+  current_step: string;
+  full_name: string | null;
+  whatsapp: string | null;
+  city: string | null;
+  neighborhood: string | null;
+  gift_recipient: string | null;
+  source_media_id: string | null;
+  proof_received_at: string | null;
+  created_at: string;
+  updated_at: string;
+  instagram_users: {
+    id: string;
+    instagram_scoped_user_id: string;
+    username: string | null;
+  };
+  lead_answers: LeadAnswer[];
+  lead_media: LeadMedia[];
+}
+
+export interface LeadsResponse {
+  data: Lead[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface DashboardStats {
+  total: number;
+  byStatus: Record<LeadStatus, number>;
+}
+
+export interface AdminSettings {
+  workspaceName: string;
+  publicBaseUrl?: string;
+  metaGraphBaseUrl: "https://graph.instagram.com" | "https://graph.facebook.com";
+  metaApiVersion: string;
+  metaIgAccountId?: string;
+  giveawayKeyword: string;
+  requiredInstagramProfiles: string[];
+  welcomeMessage: string;
+  askWhatsappMessage: string;
+  askCityMessage: string;
+  askNeighborhoodMessage: string;
+  askGiftRecipientMessage: string;
+  finalInstructions: string;
+  proofReminderMessage: string;
+  proofReceivedMessage: string;
+  alreadyReceivedMessage: string;
+  hasMetaAccessToken: boolean;
+  hasMetaAppSecret: boolean;
+  hasMetaVerifyToken: boolean;
+  webhookUrl: string | null;
+  isMetaReady: boolean;
+  updatedAt: string | null;
+}
+
+export interface SettingsPayload extends Omit<
+  AdminSettings,
+  | "hasMetaAccessToken"
+  | "hasMetaAppSecret"
+  | "hasMetaVerifyToken"
+  | "webhookUrl"
+  | "isMetaReady"
+  | "updatedAt"
+> {
+  metaAccessToken?: string;
+  metaAppSecret?: string;
+  metaVerifyToken?: string;
+}
+
+export const STATUS_LABELS: Record<LeadStatus, string> = {
+  collecting: "Coletando dados",
+  awaiting_proof: "Aguardando print",
+  awaiting_validation: "Validar print",
+  validated: "Validado",
+  rejected: "Rejeitado",
+  disqualified: "Desclassificado",
+};
+

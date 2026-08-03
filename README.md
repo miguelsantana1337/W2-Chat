@@ -1,0 +1,251 @@
+# W2 Chat — captação de leads pelo Instagram
+
+Backend Node.js + TypeScript que recebe webhooks da Meta, identifica comentários com a palavra `SORTEIO`, inicia uma conversa privada e coleta os dados do participante em etapas.
+
+O projeto também inclui um painel administrativo responsivo para configurar a integração, editar todas as mensagens, acompanhar leads e validar os prints recebidos.
+
+## Fluxo implementado
+
+1. A Meta envia um webhook de comentário.
+2. O backend valida `X-Hub-Signature-256`, persiste o evento e responde rapidamente à Meta.
+3. Se o comentário contiver a palavra isolada `SORTEIO` (sem diferenciar maiúsculas/minúsculas), é enviada uma **Private Reply** pedindo que a pessoa responda com o nome.
+4. Depois que a pessoa responde no Direct, o fluxo pergunta, nesta ordem:
+   - nome;
+   - WhatsApp com DDD;
+   - cidade;
+   - bairro;
+   - quem quer presentear.
+5. Cada resposta é salva em `lead_answers` e também refletida em `leads` para facilitar consultas.
+6. Ao final, o bot pede para seguir os perfis configurados e enviar um print.
+7. Qualquer mensagem recebida com anexo do tipo `image` salva a mídia e muda o lead para `awaiting_validation`.
+8. Os endpoints internos permitem listar leads e alterar o status manualmente.
+
+> A primeira mensagem usa a Private Reply vinculada ao comentário. A Meta permite apenas uma resposta privada por comentário; mensagens posteriores só podem continuar depois que o usuário responder, dentro da janela de mensagens aplicável. Consulte [Private Replies — coleção oficial da Meta](https://www.postman.com/meta/instagram/documentation/6yqw8pt/instagram-api?entity=request-23987686-af579d08-121e-4897-8f45-5fd41ace49df).
+
+## Estrutura
+
+```text
+.
+├── src
+│   ├── config/          # validação das variáveis de ambiente
+│   ├── domain/          # regras puras do questionário
+│   ├── lib/             # Supabase, logger e erros
+│   ├── middleware/      # autenticação interna e erros HTTP
+│   ├── repositories/    # acesso ao Supabase
+│   ├── routes/          # webhook Meta e API interna
+│   ├── services/        # Meta API, conversa e worker idempotente
+│   ├── types/
+│   ├── utils/
+│   ├── app.ts
+│   └── server.ts
+├── supabase/migrations/001_initial_schema.sql
+├── supabase/migrations/002_admin_settings.sql
+├── web
+│   ├── src/             # painel React: visão geral, leads e configuração
+│   ├── index.html
+│   └── vite.config.ts
+├── tests/
+├── .env.example
+├── Dockerfile
+└── package.json
+```
+
+## Pré-requisitos
+
+- Node.js 20 ou superior;
+- pnpm 11 (o Corepack pode instalá-lo);
+- projeto no Supabase;
+- conta profissional do Instagram (Business ou Creator);
+- aplicativo no [Meta for Developers](https://developers.facebook.com/) com acesso às APIs do Instagram;
+- URL pública HTTPS para o webhook em desenvolvimento ou produção.
+
+## 1. Configurar o Supabase
+
+Crie um projeto e execute, nesta ordem, todo o conteúdo das duas migrações no **SQL Editor** do Supabase:
+
+1. [`supabase/migrations/001_initial_schema.sql`](supabase/migrations/001_initial_schema.sql)
+2. [`supabase/migrations/002_admin_settings.sql`](supabase/migrations/002_admin_settings.sql)
+
+Se estiver usando a Supabase CLI vinculada ao projeto:
+
+```bash
+supabase db push
+```
+
+A migração cria:
+
+- usuários do Instagram e leads;
+- respostas individuais e imagens recebidas;
+- histórico de status;
+- auditoria de mensagens de entrada e saída;
+- fila durável e idempotente de webhooks;
+- funções SQL transacionais para avançar o formulário sem pular etapas em caso de retry;
+- configurações persistidas do painel e auditoria de alterações;
+- RLS habilitado, sem políticas públicas. O backend acessa as tabelas somente com `service_role`.
+
+Em **Project Settings > API**, copie a URL do projeto e a chave `service_role`. Nunca use essa chave no frontend.
+
+## 2. Variáveis de ambiente
+
+Copie o exemplo:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Preencha:
+
+| Variável | Uso |
+|---|---|
+| `SUPABASE_URL` | URL do projeto Supabase |
+| `SUPABASE_SERVICE_ROLE_KEY` | chave secreta `service_role` |
+| `SETTINGS_ENCRYPTION_KEY` | chave hexadecimal de 64 caracteres usada para criptografar os segredos salvos pelo painel |
+| `META_VERIFY_TOKEN` | bootstrap opcional; também pode ser configurado no painel |
+| `META_APP_SECRET` | bootstrap opcional; também pode ser configurado no painel |
+| `META_ACCESS_TOKEN` | bootstrap opcional; também pode ser configurado no painel |
+| `META_IG_ACCOUNT_ID` | bootstrap opcional; também pode ser configurado no painel |
+| `META_API_VERSION` | versão suportada da Graph API, por exemplo `v23.0` |
+| `META_GRAPH_BASE_URL` | `https://graph.instagram.com` para Instagram Login ou `https://graph.facebook.com` para Facebook Login |
+| `GIVEAWAY_KEYWORD` | palavra de disparo; padrão `SORTEIO` |
+| `REQUIRED_INSTAGRAM_PROFILES` | perfis separados por vírgula |
+| `FINAL_INSTRUCTIONS` | texto que acompanha o pedido do print |
+| `INTERNAL_API_KEY` | segredo com pelo menos 32 caracteres para `/internal/*` |
+
+Gere os segredos locais, por exemplo, com:
+
+```powershell
+[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLower()
+```
+
+Use valores diferentes para `INTERNAL_API_KEY` e `SETTINGS_ENCRYPTION_KEY`. A URL e a chave `service_role` do Supabase precisam continuar no `.env`, pois são necessárias antes que o painel possa abrir. Os segredos da Meta salvos no painel são criptografados com AES-256-GCM antes de serem enviados ao Supabase.
+
+## 3. Rodar localmente
+
+```bash
+corepack enable
+pnpm install
+pnpm dev
+```
+
+Durante o desenvolvimento:
+
+- painel: `http://localhost:5173`;
+- API: `http://localhost:3000`.
+
+O Vite encaminha as chamadas do painel para a API automaticamente. No build de produção, o próprio backend serve o painel na rota `/`, portanto existe somente uma URL pública.
+
+O servidor expõe:
+
+- `GET /health`
+- `GET /webhooks/meta` — verificação do webhook
+- `POST /webhooks/meta` — eventos da Meta
+- `GET /internal/leads`
+- `PATCH /internal/leads/:id/status`
+- `GET/PUT /internal/settings`
+- `POST /internal/settings/test-meta`
+
+## Painel administrativo
+
+Abra `http://localhost:5173` em desenvolvimento ou a raiz do domínio em produção. Entre com o valor de `INTERNAL_API_KEY`. A chave é trocada por uma sessão em cookie `HttpOnly`, não ficando salva no navegador.
+
+O painel contém:
+
+- **Visão geral:** indicadores, leads recentes e checklist da integração;
+- **Leads:** busca, filtros, ficha completa, visualização do print e mudança manual de status;
+- **Configuração > Integração Meta:** modo de login, versão, conta, tokens, callback e teste real de credenciais;
+- **Configuração > Campanha:** palavra-chave e perfis obrigatórios;
+- **Configuração > Mensagens:** edição de cada pergunta, instrução e confirmação do fluxo.
+
+Ao trocar `SETTINGS_ENCRYPTION_KEY`, os segredos já armazenados deixam de poder ser descriptografados. Guarde essa chave em um gerenciador de segredos e mantenha backup seguro.
+
+Para criar uma URL HTTPS durante o desenvolvimento, use um túnel como Cloudflare Tunnel ou ngrok e aponte-o para a porta 3000. A callback será:
+
+```text
+https://SEU-DOMINIO-PUBLICO/webhooks/meta
+```
+
+## 4. Configurar o aplicativo na Meta
+
+Os menus podem mudar de nome conforme o tipo e a versão do aplicativo, mas a configuração necessária é esta:
+
+1. Crie ou abra um aplicativo do tipo **Business** no Meta for Developers.
+2. Adicione o produto **Instagram** e configure **Instagram Login** ou **Facebook Login for Business**. Selecione o mesmo modo no painel W2 Flow; não misture host, token e permissões dos dois modos.
+3. Vincule/autentique a conta profissional que receberá os comentários e DMs.
+4. Garanta as permissões do modo escolhido:
+   - Instagram Login: `instagram_business_basic`, `instagram_business_manage_comments` e `instagram_business_manage_messages`;
+   - Facebook Login: `instagram_basic`, `instagram_manage_comments`, `instagram_manage_messages`, `pages_read_engagement` e as permissões de Página exigidas pelo painel para assinar webhooks.
+5. Salve as credenciais em **Configuração > Integração Meta** e use **Salvar e testar conexão**.
+6. Em **Webhooks / Instagram**, informe:
+   - Callback URL: `https://SEU-DOMINIO/webhooks/meta`
+   - Verify Token: exatamente o valor de `META_VERIFY_TOKEN`
+7. Assine os campos `comments` e `messages` (e `live_comments` somente se também quiser comentários de Live).
+8. Verifique se o aplicativo está inscrito na conta profissional. Conforme o modo de login, isso também pode ser feito pela Graph API:
+
+```bash
+curl -X POST "https://graph.instagram.com/VERSAO/IG_ACCOUNT_ID/subscribed_apps?subscribed_fields=comments,messages" \
+  -H "Authorization: Bearer SEU_ACCESS_TOKEN"
+```
+
+9. Em modo de desenvolvimento, teste apenas com contas adicionadas como administradores, desenvolvedores ou testers. Para usuários reais, coloque o app em **Live**, conclua a verificação do negócio quando solicitada e obtenha **Advanced Access/App Review** para as permissões usadas.
+
+Referências de payload e comportamento: [Comment webhook](https://www.postman.com/meta/instagram/request/23987686-db99ce99-bf76-475c-8b76-718576c11cae), [Messaging webhook](https://www.postman.com/meta/instagram/request/23987686-95cce6f6-b811-41dc-b560-d43741c5002a) e [Webhooks da Messenger Platform](https://www.postman.com/meta/messenger-platform-api/folder/22794852-b5d97624-14d8-4e67-a2e4-529add49ca58), todos publicados pela Meta.
+
+## API interna
+
+Todas as rotas internas exigem:
+
+```text
+Authorization: Bearer <INTERNAL_API_KEY>
+```
+
+### Listar leads
+
+```bash
+curl "http://localhost:3000/internal/leads?status=awaiting_validation&page=1&limit=25" \
+  -H "Authorization: Bearer SUA_INTERNAL_API_KEY"
+```
+
+Filtros aceitos:
+
+- `status`: `collecting`, `awaiting_proof`, `awaiting_validation`, `validated`, `rejected` ou `disqualified`;
+- `search`: procura por nome, WhatsApp ou cidade;
+- `page` e `limit` (máximo 100).
+
+### Mudar status
+
+```bash
+curl -X PATCH "http://localhost:3000/internal/leads/UUID_DO_LEAD/status" \
+  -H "Authorization: Bearer SUA_INTERNAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"status":"validated","note":"Print conferido","changedBy":"maria"}'
+```
+
+Cada mudança manual é registrada em `lead_status_history`.
+
+## Qualidade e build
+
+```bash
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm start
+```
+
+Com Docker:
+
+```bash
+docker build -t w2-chat .
+docker run --env-file .env -p 3000:3000 w2-chat
+```
+
+O processo precisa permanecer ativo: além do servidor HTTP, ele executa o worker que busca eventos persistidos no Supabase. Eventos com falha usam retry exponencial e, após o limite configurado, ficam com status `dead_letter` em `webhook_events` para inspeção.
+
+## Segurança e operação
+
+- O corpo bruto do webhook é validado com HMAC SHA-256 antes de ser aceito.
+- Tokens e headers sensíveis são removidos dos logs.
+- A API interna usa um Bearer token separado do token da Meta.
+- O payload da Meta é persistido e deduplicado por ID de comentário/mensagem.
+- Não exponha `.env`, `service_role`, App Secret ou access token em frontend ou logs.
+- URLs de imagens fornecidas pela Meta podem expirar; se o print precisar ser preservado, adicione um job para baixá-lo para um bucket privado do Supabase Storage dentro da janela permitida.
+- Nome, WhatsApp e localização são dados pessoais. Defina prazo de retenção, controle de acesso e base legal compatíveis com a LGPD e com o regulamento do sorteio.

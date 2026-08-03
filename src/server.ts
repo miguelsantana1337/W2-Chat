@@ -1,0 +1,49 @@
+import { createServer } from "node:http";
+
+import { createApp } from "./app.js";
+import { env } from "./config/env.js";
+import { logger } from "./lib/logger.js";
+import { supabase } from "./lib/supabase.js";
+import { LeadRepository } from "./repositories/lead.repository.js";
+import { WebhookRepository } from "./repositories/webhook.repository.js";
+import { SettingsRepository } from "./repositories/settings.repository.js";
+import { ConversationService } from "./services/conversation.service.js";
+import { MetaClient } from "./services/meta-client.js";
+import { WebhookWorker } from "./services/webhook-worker.js";
+import { SettingsService } from "./services/settings.service.js";
+
+const leads = new LeadRepository(supabase);
+const events = new WebhookRepository(supabase);
+const settingsRepository = new SettingsRepository(supabase);
+const settings = new SettingsService(settingsRepository);
+const meta = new MetaClient(settings);
+const conversations = new ConversationService(leads, meta, settings);
+const worker = new WebhookWorker(events, conversations);
+const app = createApp({ leads, events, worker, settings, meta });
+const server = createServer(app);
+
+server.listen(env.PORT, () => {
+  worker.start();
+  logger.info(
+    {
+      port: env.PORT,
+      environment: env.NODE_ENV,
+      webhookPath: "/webhooks/meta",
+    },
+    "Servidor iniciado",
+  );
+});
+
+function shutdown(signal: string) {
+  logger.info({ signal }, "Encerrando servidor");
+  worker.stop();
+  server.close((error) => {
+    if (error) {
+      logger.error({ err: error }, "Erro ao encerrar servidor");
+      process.exitCode = 1;
+    }
+  });
+}
+
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));

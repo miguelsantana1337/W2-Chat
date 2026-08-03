@@ -1,0 +1,62 @@
+import "dotenv/config";
+import { z } from "zod";
+
+const optionalSecret = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+  z.string().min(8).optional(),
+);
+
+const schema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  PORT: z.coerce.number().int().min(1).max(65_535).default(3_000),
+  LOG_LEVEL: z
+    .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
+    .default("info"),
+  PUBLIC_BASE_URL: z.url().optional(),
+  SUPABASE_URL: z.url(),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().min(20),
+  META_VERIFY_TOKEN: optionalSecret,
+  META_APP_SECRET: optionalSecret,
+  META_ACCESS_TOKEN: optionalSecret,
+  META_IG_ACCOUNT_ID: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  META_API_VERSION: z.string().regex(/^v\d+\.\d+$/).default("v23.0"),
+  META_GRAPH_BASE_URL: z
+    .enum(["https://graph.instagram.com", "https://graph.facebook.com"])
+    .default("https://graph.instagram.com"),
+  GIVEAWAY_KEYWORD: z.string().trim().min(1).default("SORTEIO"),
+  REQUIRED_INSTAGRAM_PROFILES: z.string().default(""),
+  FINAL_INSTRUCTIONS: z
+    .string()
+    .trim()
+    .min(1)
+    .default("Agora siga os perfis indicados e envie aqui um print mostrando que concluiu essa etapa."),
+  INTERNAL_API_KEY: z.string().min(32),
+  SETTINGS_ENCRYPTION_KEY: z
+    .string()
+    .regex(/^[a-f\d]{64}$/i, "Use 32 bytes em hexadecimal (64 caracteres)"),
+  ADMIN_SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(12),
+  WEBHOOK_POLL_INTERVAL_MS: z.coerce.number().int().min(500).max(60_000).default(3_000),
+  WEBHOOK_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(10),
+  WEBHOOK_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(30).default(8),
+});
+
+const parsed = schema.safeParse(process.env);
+
+if (!parsed.success) {
+  const issues = parsed.error.issues
+    .map((issue) => `${issue.path.join(".") || "env"}: ${issue.message}`)
+    .join("\n");
+  throw new Error(`Variaveis de ambiente invalidas:\n${issues}`);
+}
+
+export const env = {
+  ...parsed.data,
+  requiredInstagramProfiles: parsed.data.REQUIRED_INSTAGRAM_PROFILES.split(",")
+    .map((profile) => profile.trim())
+    .filter(Boolean),
+};
+
+export type AppEnv = typeof env;

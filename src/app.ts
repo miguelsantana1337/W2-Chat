@@ -1,0 +1,87 @@
+import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import express from "express";
+import helmet from "helmet";
+import { pinoHttp } from "pino-http";
+
+import { errorHandler } from "./middleware/error-handler.js";
+import type { LeadRepository } from "./repositories/lead.repository.js";
+import type { WebhookRepository } from "./repositories/webhook.repository.js";
+import { internalRouter } from "./routes/internal.routes.js";
+import { metaWebhookRouter, type RawBodyRequest } from "./routes/meta-webhook.routes.js";
+import type { WebhookWorker } from "./services/webhook-worker.js";
+import type { SettingsService } from "./services/settings.service.js";
+import type { MetaClient } from "./services/meta-client.js";
+import { adminSessionRouter } from "./routes/admin-session.routes.js";
+import { logger } from "./lib/logger.js";
+
+export interface AppDependencies {
+  leads: LeadRepository;
+  events: WebhookRepository;
+  worker: WebhookWorker;
+  settings: SettingsService;
+  meta: MetaClient;
+}
+
+export function createApp(dependencies: AppDependencies) {
+  const app = express();
+  app.disable("x-powered-by");
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          imgSrc: ["'self'", "data:", "https:"],
+        },
+      },
+    }),
+  );
+  app.use(
+    pinoHttp({
+      logger,
+      genReqId: (req, res) => {
+        const requestId = req.headers["x-request-id"]?.toString() ?? randomUUID();
+        res.setHeader("x-request-id", requestId);
+        return requestId;
+      },
+    }),
+  );
+  app.use(
+    express.json({
+      limit: "1mb",
+      verify: (req, _res, buffer) => {
+        (req as RawBodyRequest).rawBody = Buffer.from(buffer);
+      },
+    }),
+  );
+
+  app.get("/health", (_req, res) => {
+    res.json({ status: "ok", timestamp: new Date().toISOString() });
+  });
+  app.use("/admin", adminSessionRouter());
+  app.use(
+    "/webhooks/meta",
+    metaWebhookRouter(dependencies.events, dependencies.worker, dependencies.settings),
+  );
+  app.use(
+    "/internal",
+    internalRouter(dependencies.leads, dependencies.settings, dependencies.meta),
+  );
+
+  const webDirectory = fileURLToPath(new URL("../web", import.meta.url));
+  const webIndex = fileURLToPath(new URL("../web/index.html", import.meta.url));
+  if (existsSync(webIndex)) {
+    app.use(express.static(webDirectory, { index: false, maxAge: "1h" }));
+    app.get(/^(?!\/(?:health|webhooks|internal|admin)(?:\/|$)).*/, (_req, res) => {
+      res.sendFile(webIndex);
+    });
+  }
+
+  app.use((_req, res) => {
+    res.status(404).json({ error: "not_found", message: "Rota não encontrada." });
+  });
+  app.use(errorHandler);
+
+  return app;
+}
