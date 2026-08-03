@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 import express from "express";
 import helmet from "helmet";
 import { pinoHttp } from "pino-http";
@@ -14,6 +14,7 @@ import type { WebhookWorker } from "./services/webhook-worker.js";
 import type { SettingsService } from "./services/settings.service.js";
 import type { MetaClient } from "./services/meta-client.js";
 import { adminSessionRouter } from "./routes/admin-session.routes.js";
+import { cronRouter } from "./routes/cron.routes.js";
 import { logger } from "./lib/logger.js";
 
 export interface AppDependencies {
@@ -60,6 +61,7 @@ export function createApp(dependencies: AppDependencies) {
     res.json({ status: "ok", timestamp: new Date().toISOString() });
   });
   app.use("/admin", adminSessionRouter());
+  app.use("/api/cron", cronRouter(dependencies.worker));
   app.use(
     "/webhooks/meta",
     metaWebhookRouter(dependencies.events, dependencies.worker, dependencies.settings),
@@ -69,8 +71,8 @@ export function createApp(dependencies: AppDependencies) {
     internalRouter(dependencies.leads, dependencies.settings, dependencies.meta),
   );
 
-  const webDirectory = fileURLToPath(new URL("../web", import.meta.url));
-  const webIndex = fileURLToPath(new URL("../web/index.html", import.meta.url));
+  const webDirectory = resolve(process.cwd(), "public");
+  const webIndex = resolve(webDirectory, "index.html");
   if (existsSync(webIndex)) {
     app.use(express.static(webDirectory, { index: false, maxAge: "1h" }));
     app.get(/^(?!\/(?:health|webhooks|internal|admin)(?:\/|$)).*/, (_req, res) => {

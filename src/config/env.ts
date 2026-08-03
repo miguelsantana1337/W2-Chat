@@ -38,6 +38,10 @@ const schema = z.object({
     .string()
     .regex(/^[a-f\d]{64}$/i, "Use 32 bytes em hexadecimal (64 caracteres)"),
   ADMIN_SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(12),
+  CRON_SECRET: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    z.string().min(16).optional(),
+  ),
   WEBHOOK_POLL_INTERVAL_MS: z.coerce.number().int().min(500).max(60_000).default(3_000),
   WEBHOOK_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(10),
   WEBHOOK_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(30).default(8),

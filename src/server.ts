@@ -20,30 +20,35 @@ const meta = new MetaClient(settings);
 const conversations = new ConversationService(leads, meta, settings);
 const worker = new WebhookWorker(events, conversations);
 const app = createApp({ leads, events, worker, settings, meta });
-const server = createServer(app);
 
-server.listen(env.PORT, () => {
-  worker.start();
-  logger.info(
-    {
-      port: env.PORT,
-      environment: env.NODE_ENV,
-      webhookPath: "/webhooks/meta",
-    },
-    "Servidor iniciado",
-  );
-});
+if (!process.env.VERCEL) {
+  const server = createServer(app);
 
-function shutdown(signal: string) {
-  logger.info({ signal }, "Encerrando servidor");
-  worker.stop();
-  server.close((error) => {
-    if (error) {
-      logger.error({ err: error }, "Erro ao encerrar servidor");
-      process.exitCode = 1;
-    }
+  server.listen(env.PORT, () => {
+    worker.start();
+    logger.info(
+      {
+        port: env.PORT,
+        environment: env.NODE_ENV,
+        webhookPath: "/webhooks/meta",
+      },
+      "Servidor iniciado",
+    );
   });
+
+  function shutdown(signal: string) {
+    logger.info({ signal }, "Encerrando servidor");
+    worker.stop();
+    server.close((error) => {
+      if (error) {
+        logger.error({ err: error }, "Erro ao encerrar servidor");
+        process.exitCode = 1;
+      }
+    });
+  }
+
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
 }
 
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-process.on("SIGINT", () => shutdown("SIGINT"));
+export default app;

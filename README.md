@@ -47,6 +47,7 @@ O projeto também inclui um painel administrativo responsivo para configurar a i
 ├── tests/
 ├── .env.example
 ├── Dockerfile
+├── vercel.json
 └── package.json
 ```
 
@@ -238,7 +239,45 @@ docker build -t w2-chat .
 docker run --env-file .env -p 3000:3000 w2-chat
 ```
 
-O processo precisa permanecer ativo: além do servidor HTTP, ele executa o worker que busca eventos persistidos no Supabase. Eventos com falha usam retry exponencial e, após o limite configurado, ficam com status `dead_letter` em `webhook_events` para inspeção.
+No Docker ou servidor tradicional, o processo permanece ativo e executa o worker que busca eventos no Supabase. Na Vercel, cada webhook registra o processamento com `waitUntil()` e não depende de um processo permanentemente ligado. Eventos com falha usam retry exponencial e, após o limite configurado, ficam com status `dead_letter` em `webhook_events` para inspeção.
+
+## Deploy na Vercel
+
+O projeto está preparado para ser importado diretamente do GitHub como uma aplicação Express + Vite:
+
+1. Importe `miguelsantana1337/W2-Chat` e selecione a branch `main`.
+2. Não defina um Output Directory manual. O comando `pnpm build` gera o frontend em `public/` e a Vercel detecta `src/server.ts` como a Function Express.
+3. Em **Settings > Environment Variables**, configure no mínimo:
+   - `SUPABASE_URL`
+   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `INTERNAL_API_KEY`
+   - `SETTINGS_ENCRYPTION_KEY`
+   - `CRON_SECRET`
+4. As variáveis `META_*`, `PUBLIC_BASE_URL`, textos e perfis podem ser definidos depois pelo painel. Se optar pelo bootstrap via ambiente, preencha também as variáveis correspondentes.
+5. Faça o deploy e abra a URL fornecida pela Vercel.
+6. No painel W2 Flow, salve a URL de produção em **URL pública do servidor**, configure/teste a Meta e use a callback `https://SEU-PROJETO.vercel.app/webhooks/meta`.
+
+O webhook persiste o evento antes de responder à Meta. Em seguida, a Vercel mantém a Function viva para processá-lo em segundo plano com `waitUntil()`. O endpoint abaixo permite recuperar eventos pendentes ou com falha:
+
+```text
+GET /api/cron/process-webhooks
+Authorization: Bearer <CRON_SECRET>
+```
+
+Para projetos Vercel Pro, você pode adicionar ao `vercel.json` um cron por minuto:
+
+```json
+{
+  "crons": [
+    {
+      "path": "/api/cron/process-webhooks",
+      "schedule": "* * * * *"
+    }
+  ]
+}
+```
+
+A Vercel envia `CRON_SECRET` automaticamente no header `Authorization` para chamadas de Cron. O plano Hobby só aceita cron diário; nele, o processamento normal continua funcionando pelo webhook, mas para retry periódico em produção use Vercel Pro ou um agendador do Supabase. Consulte [Express na Vercel](https://vercel.com/docs/frameworks/backend/express), [`waitUntil`](https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package) e [limites de Cron](https://vercel.com/docs/cron-jobs/usage-and-pricing).
 
 ## Segurança e operação
 

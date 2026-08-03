@@ -1,6 +1,7 @@
 import { Router, type Request } from "express";
 
 import { AppError } from "../lib/app-error.js";
+import { scheduleBackground } from "../lib/background.js";
 import type { WebhookRepository } from "../repositories/webhook.repository.js";
 import type { WebhookWorker } from "../services/webhook-worker.js";
 import type { SettingsService } from "../services/settings.service.js";
@@ -61,8 +62,8 @@ export function metaWebhookRouter(
       const normalizedEvents = normalizeMetaWebhook(body);
       await events.enqueue(normalizedEvents);
 
+      scheduleBackground(worker.runUntilIdle());
       res.status(200).json({ received: true, events: normalizedEvents.length });
-      worker.wake();
     } catch (error) {
       next(error);
     }

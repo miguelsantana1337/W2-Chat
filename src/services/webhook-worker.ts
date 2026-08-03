@@ -5,7 +5,7 @@ import { ConversationService } from "./conversation.service.js";
 
 export class WebhookWorker {
   private timer?: NodeJS.Timeout;
-  private running = false;
+  private activeRun?: Promise<number>;
   private rerunRequested = false;
 
   constructor(
@@ -27,15 +27,25 @@ export class WebhookWorker {
   }
 
   wake() {
-    if (this.running) {
-      this.rerunRequested = true;
-      return;
-    }
-    void this.drain();
+    void this.runUntilIdle();
   }
 
-  private async drain() {
-    this.running = true;
+  runUntilIdle(maxBatches = 10) {
+    if (this.activeRun) {
+      this.rerunRequested = true;
+      return this.activeRun;
+    }
+
+    const run = this.drain(maxBatches).finally(() => {
+      this.activeRun = undefined;
+      if (this.rerunRequested && !process.env.VERCEL) this.wake();
+    });
+    this.activeRun = run;
+    return run;
+  }
+
+  private async drain(maxBatches: number) {
+    let processed = 0;
     try {
       let batches = 0;
       do {
@@ -47,6 +57,7 @@ export class WebhookWorker {
           try {
             await this.conversations.process(event);
             await this.events.markProcessed(event.id);
+            processed += 1;
           } catch (error) {
             const message = error instanceof Error ? error.message : "Erro desconhecido";
             logger.error(
@@ -62,13 +73,10 @@ export class WebhookWorker {
           }
         }
         batches += 1;
-      } while ((this.rerunRequested || batches < 10) && batches < 10);
+      } while ((this.rerunRequested || batches < maxBatches) && batches < maxBatches);
     } catch (error) {
       logger.error({ err: error }, "Falha no ciclo do worker de webhooks");
-    } finally {
-      this.running = false;
-      if (this.rerunRequested) this.wake();
     }
+    return processed;
   }
 }
-
