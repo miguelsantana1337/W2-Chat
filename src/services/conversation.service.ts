@@ -6,6 +6,7 @@ import {
 } from "../domain/conversation.js";
 import { logger } from "../lib/logger.js";
 import { AppError } from "../lib/app-error.js";
+import { DependencyNotReadyError } from "../lib/dependency-not-ready.js";
 import { LeadRepository } from "../repositories/lead.repository.js";
 import type { WebhookEventRecord } from "../types/domain.js";
 import type { MetaCommentValue, MetaMessagingEvent } from "../types/meta.js";
@@ -152,7 +153,13 @@ export class ConversationService {
     });
     const lead = await this.leads.findLeadByUserId(user.id);
     if (!lead) {
-      logger.info({ senderId }, "Mensagem recebida de usuário sem lead; nenhuma automação enviada");
+      if (await this.leads.hasPotentialPendingCommentTrigger(accountId, senderId)) {
+        throw new DependencyNotReadyError();
+      }
+      logger.info(
+        { channelAccountId: accountId, reason: "unrelated_message_without_lead" },
+        "Mensagem recebida sem automação relacionada",
+      );
       return;
     }
 
@@ -189,6 +196,7 @@ export class ConversationService {
       const text = settings.proofReceivedMessage;
       await this.leads.recordProof({
         leadId: lead.id,
+        expectedStep: "proof",
         providerMessageId,
         attachments: images,
         responseText: text,
@@ -256,6 +264,7 @@ export class ConversationService {
     const responseKind = definition.key === "gift_recipient" ? "instructions" : "question";
     await this.leads.recordAnswer({
       leadId: lead.id,
+      expectedStep: lead.current_step,
       questionKey: definition.key,
       answer: validation.value,
       providerMessageId,

@@ -9,7 +9,24 @@ function hash(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
-export function normalizeMetaWebhook(body: MetaWebhookBody): NewWebhookEvent[] {
+function timestampToIso(value: number | undefined, fallback: Date) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    return { value: fallback.toISOString(), source: "received_at_fallback" as const };
+  }
+
+  const milliseconds = value < 1_000_000_000_000 ? value * 1_000 : value;
+  const date = new Date(milliseconds);
+  if (Number.isNaN(date.getTime())) {
+    return { value: fallback.toISOString(), source: "received_at_fallback" as const };
+  }
+  return { value: date.toISOString(), source: "provider" as const };
+}
+
+function conversationKey(accountId: string | undefined, contactId: string | undefined, fallback: string) {
+  return `${accountId ?? "unknown-account"}:${contactId ?? `event:${fallback}`}`;
+}
+
+export function normalizeMetaWebhook(body: MetaWebhookBody, receivedAt = new Date()): NewWebhookEvent[] {
   const events: NewWebhookEvent[] = [];
 
   for (const entry of body.entry ?? []) {
@@ -17,16 +34,29 @@ export function normalizeMetaWebhook(body: MetaWebhookBody): NewWebhookEvent[] {
 
     for (const messaging of entry.messaging ?? []) {
       const messageId = messaging.message?.mid;
-      const payload = {
-        schemaVersion: NORMALIZED_WEBHOOK_VERSION,
+      const rawIdentity = {
         object: body.object ?? "instagram",
         accountId,
         messaging,
       };
+      const providerEventId = messageId ? `message:${messageId}` : `messaging:${hash(rawIdentity)}`;
+      const occurredAt = timestampToIso(messaging.timestamp ?? entry.time, receivedAt);
+      const senderId = messaging.sender?.id;
+      const recipientId = messaging.recipient?.id;
+      const contactId = senderId && senderId !== accountId ? senderId : recipientId;
+      const payload = {
+        schemaVersion: NORMALIZED_WEBHOOK_VERSION,
+        timestampSource: occurredAt.source,
+        ...rawIdentity,
+      };
       events.push({
-        providerEventId: messageId ? `message:${messageId}` : `messaging:${hash(payload)}`,
+        providerEventId,
         eventType: messaging.message ? "message" : "messaging_other",
         igAccountId: accountId,
+        conversationKey: conversationKey(accountId, contactId, providerEventId),
+        occurredAt: occurredAt.value,
+        receivedAt: receivedAt.toISOString(),
+        payloadVersion: NORMALIZED_WEBHOOK_VERSION,
         payload,
       });
     }
@@ -38,8 +68,7 @@ export function normalizeMetaWebhook(body: MetaWebhookBody): NewWebhookEvent[] {
 
     for (const change of changes) {
       const field = change.field ?? "unknown";
-      const payload = {
-        schemaVersion: NORMALIZED_WEBHOOK_VERSION,
+      const rawIdentity = {
         object: body.object ?? "instagram",
         accountId,
         field,
@@ -48,10 +77,21 @@ export function normalizeMetaWebhook(body: MetaWebhookBody): NewWebhookEvent[] {
       const commentId = field === "comments" || field === "live_comments"
         ? change.value?.id
         : undefined;
+      const providerEventId = commentId ? `comment:${commentId}` : `${field}:${hash(rawIdentity)}`;
+      const occurredAt = timestampToIso(entry.time, receivedAt);
+      const payload = {
+        schemaVersion: NORMALIZED_WEBHOOK_VERSION,
+        timestampSource: occurredAt.source,
+        ...rawIdentity,
+      };
       events.push({
-        providerEventId: commentId ? `comment:${commentId}` : `${field}:${hash(payload)}`,
+        providerEventId,
         eventType: field === "comments" || field === "live_comments" ? "comment" : field,
         igAccountId: accountId,
+        conversationKey: conversationKey(accountId, change.value?.from?.id, providerEventId),
+        occurredAt: occurredAt.value,
+        receivedAt: receivedAt.toISOString(),
+        payloadVersion: NORMALIZED_WEBHOOK_VERSION,
         payload,
       });
     }

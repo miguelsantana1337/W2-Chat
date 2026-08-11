@@ -40,6 +40,48 @@ describe("fixtures contratuais da Meta", () => {
     expect(events[1]?.providerEventId).toBe(events[0]?.providerEventId);
   });
 
+  it("preserva horário do provedor e horário de recebimento separadamente", () => {
+    const receivedAt = new Date("2026-08-11T12:00:00.000Z");
+    const [message] = normalizeMetaWebhook(fixture("message"), receivedAt);
+    const [comment] = normalizeMetaWebhook(fixture("comment"), receivedAt);
+
+    expect(message).toMatchObject({
+      occurredAt: "2025-10-09T08:53:21.000Z",
+      receivedAt: receivedAt.toISOString(),
+      payloadVersion: NORMALIZED_WEBHOOK_VERSION,
+      conversationKey: "ig_account_fixture_001:ig_user_fixture_001",
+    });
+    expect(comment).toMatchObject({
+      occurredAt: "2025-10-09T08:53:20.000Z",
+      receivedAt: receivedAt.toISOString(),
+      conversationKey: "ig_account_fixture_001:ig_user_fixture_001",
+    });
+  });
+
+  it("usa receivedAt como fallback diagnosticável para timestamp inválido", () => {
+    const receivedAt = new Date("2026-08-11T12:00:00.000Z");
+    const [normalized] = normalizeMetaWebhook(
+      {
+        object: "instagram",
+        entry: [
+          {
+            id: "ig_account_fixture_001",
+            messaging: [
+              {
+                sender: { id: "ig_user_fixture_001" },
+                message: { mid: "message_fixture_no_time" },
+              },
+            ],
+          },
+        ],
+      },
+      receivedAt,
+    );
+
+    expect(normalized?.occurredAt).toBe(receivedAt.toISOString());
+    expect(normalized?.payload).toMatchObject({ timestampSource: "received_at_fallback" });
+  });
+
   it("não contém marcadores comuns de credencial ou dado real", () => {
     const serialized = ["comment", "message", "image", "echo", "duplicate", "unknown"]
       .map((name) => JSON.stringify(fixture(name)))

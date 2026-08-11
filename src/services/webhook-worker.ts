@@ -1,7 +1,25 @@
 import { env } from "../config/env.js";
+import { DependencyNotReadyError } from "../lib/dependency-not-ready.js";
 import { logger } from "../lib/logger.js";
-import { WebhookRepository } from "../repositories/webhook.repository.js";
-import { ConversationService } from "./conversation.service.js";
+import type { WebhookEventRecord } from "../types/domain.js";
+
+interface WebhookEventStore {
+  claim(batchSize: number): Promise<WebhookEventRecord[]>;
+  markProcessed(id: string): Promise<void>;
+  markFailed(id: string, errorMessage: string, attempts: number, maxAttempts: number): Promise<void>;
+  markDependencyNotReady(id: string, attempts: number, maxAttempts: number): Promise<void>;
+  tryAcquireConversationLock(
+    conversationKey: string,
+    ownerId: string,
+    ttlSeconds: number,
+  ): Promise<boolean>;
+  releaseConversationLock(conversationKey: string, ownerId: string): Promise<void>;
+  deferForConversationLock(id: string): Promise<void>;
+}
+
+interface WebhookEventProcessor {
+  process(event: WebhookEventRecord): Promise<void>;
+}
 
 export class WebhookWorker {
   private timer?: NodeJS.Timeout;
@@ -9,8 +27,8 @@ export class WebhookWorker {
   private rerunRequested = false;
 
   constructor(
-    private readonly events: WebhookRepository,
-    private readonly conversations: ConversationService,
+    private readonly events: WebhookEventStore,
+    private readonly conversations: WebhookEventProcessor,
   ) {}
 
   start() {
@@ -53,43 +71,90 @@ export class WebhookWorker {
         const claimed = await this.events.claim(env.WEBHOOK_BATCH_SIZE);
         if (claimed.length === 0) break;
 
-        for (const event of claimed) {
-          try {
-            await this.conversations.process(event);
-            await this.events.markProcessed(event.id);
-            processed += 1;
-            logger.debug(
-              {
-                eventId: event.id,
-                providerEventId: event.provider_event_id,
-                channelAccountId: event.ig_account_id,
-              },
-              "Webhook processado",
-            );
-          } catch (error) {
-            const message = error instanceof Error ? error.message : "Erro desconhecido";
-            logger.error(
-              {
-                err: error,
-                eventId: event.id,
-                providerEventId: event.provider_event_id,
-                channelAccountId: event.ig_account_id,
-              },
-              "Falha ao processar webhook",
-            );
-            await this.events.markFailed(
-              event.id,
-              message,
-              event.attempts,
-              env.WEBHOOK_MAX_ATTEMPTS,
-            );
-          }
-        }
+        const results = await Promise.all(claimed.map((event) => this.processEvent(event)));
+        processed += results.filter(Boolean).length;
         batches += 1;
       } while ((this.rerunRequested || batches < maxBatches) && batches < maxBatches);
     } catch (error) {
       logger.error({ err: error }, "Falha no ciclo do worker de webhooks");
     }
     return processed;
+  }
+
+  private async processEvent(event: WebhookEventRecord) {
+    const acquired = await this.events.tryAcquireConversationLock(
+      event.conversation_key,
+      event.id,
+      env.WEBHOOK_CONVERSATION_LOCK_TTL_SECONDS,
+    );
+    if (!acquired) {
+      await this.events.deferForConversationLock(event.id);
+      logger.debug(
+        { eventId: event.id, conversationKey: event.conversation_key },
+        "Webhook adiado por conversa em processamento",
+      );
+      return false;
+    }
+
+    try {
+      await this.conversations.process(event);
+      await this.events.markProcessed(event.id);
+      logger.debug(
+        {
+          eventId: event.id,
+          providerEventId: event.provider_event_id,
+          channelAccountId: event.ig_account_id,
+          conversationKey: event.conversation_key,
+        },
+        "Webhook processado",
+      );
+      return true;
+    } catch (error) {
+      if (error instanceof DependencyNotReadyError) {
+        await this.events.markDependencyNotReady(
+          event.id,
+          event.attempts,
+          env.WEBHOOK_MAX_ATTEMPTS,
+        );
+        logger.info(
+          {
+            eventId: event.id,
+            providerEventId: event.provider_event_id,
+            conversationKey: event.conversation_key,
+            reason: error.code,
+          },
+          "Webhook aguardando dependência da conversa",
+        );
+        return false;
+      }
+
+      const message = error instanceof Error ? error.message : "Erro desconhecido";
+      logger.error(
+        {
+          err: error,
+          eventId: event.id,
+          providerEventId: event.provider_event_id,
+          channelAccountId: event.ig_account_id,
+          conversationKey: event.conversation_key,
+        },
+        "Falha ao processar webhook",
+      );
+      await this.events.markFailed(
+        event.id,
+        message,
+        event.attempts,
+        env.WEBHOOK_MAX_ATTEMPTS,
+      );
+      return false;
+    } finally {
+      try {
+        await this.events.releaseConversationLock(event.conversation_key, event.id);
+      } catch (error) {
+        logger.error(
+          { err: error, eventId: event.id, conversationKey: event.conversation_key },
+          "Falha ao liberar lock da conversa",
+        );
+      }
+    }
   }
 }

@@ -7,6 +7,10 @@ export interface NewWebhookEvent {
   providerEventId: string;
   eventType: string;
   igAccountId?: string;
+  conversationKey: string;
+  occurredAt: string;
+  receivedAt: string;
+  payloadVersion: number;
   payload: Record<string, unknown>;
 }
 
@@ -21,6 +25,10 @@ export class WebhookRepository {
         provider_event_id: event.providerEventId,
         event_type: event.eventType,
         ig_account_id: event.igAccountId ?? null,
+        conversation_key: event.conversationKey,
+        occurred_at: event.occurredAt,
+        received_at: event.receivedAt,
+        payload_version: event.payloadVersion,
         payload: event.payload,
       })),
       { onConflict: "provider_event_id", ignoreDuplicates: true },
@@ -59,6 +67,60 @@ export class WebhookRepository {
     }
   }
 
+  async tryAcquireConversationLock(
+    conversationKey: string,
+    ownerId: string,
+    ttlSeconds: number,
+  ) {
+    const { data, error } = await this.db.rpc("try_acquire_conversation_lock", {
+      p_conversation_key: conversationKey,
+      p_owner_id: ownerId,
+      p_ttl_seconds: ttlSeconds,
+    });
+    if (error) {
+      throw new AppError("Falha ao reservar conversa", 500, "CONVERSATION_LOCK_ERROR", error);
+    }
+    return data === true;
+  }
+
+  async releaseConversationLock(conversationKey: string, ownerId: string) {
+    const { error } = await this.db.rpc("release_conversation_lock", {
+      p_conversation_key: conversationKey,
+      p_owner_id: ownerId,
+    });
+    if (error) {
+      throw new AppError("Falha ao liberar conversa", 500, "CONVERSATION_LOCK_ERROR", error);
+    }
+  }
+
+  async deferForConversationLock(id: string) {
+    const { error } = await this.db.rpc("defer_webhook_for_conversation_lock", {
+      p_event_id: id,
+    });
+    if (error) {
+      throw new AppError("Falha ao reagendar webhook", 500, "WEBHOOK_UPDATE_ERROR", error);
+    }
+  }
+
+  async markDependencyNotReady(id: string, attempts: number, maxAttempts: number) {
+    const exhausted = attempts >= maxAttempts;
+    const retryDelaySeconds = Math.min(15, 2 ** Math.min(attempts, 4));
+    const { error } = await this.db
+      .from("webhook_events")
+      .update({
+        status: exhausted ? "dead_letter" : "failed",
+        available_at: new Date(Date.now() + retryDelaySeconds * 1_000).toISOString(),
+        locked_at: null,
+        last_error: exhausted
+          ? "dependency_not_ready_exhausted"
+          : "dependency_not_ready",
+      })
+      .eq("id", id);
+    if (error) {
+      throw new AppError("Falha ao reagendar dependência", 500, "WEBHOOK_UPDATE_ERROR", error);
+    }
+  }
+
   async markFailed(id: string, errorMessage: string, attempts: number, maxAttempts: number) {
     const retryDelaySeconds = Math.min(300, 2 ** Math.min(attempts, 8));
     const availableAt = new Date(Date.now() + retryDelaySeconds * 1_000).toISOString();
@@ -78,4 +140,3 @@ export class WebhookRepository {
     }
   }
 }
-

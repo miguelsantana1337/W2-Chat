@@ -1,7 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { AppError } from "../lib/app-error.js";
+import { DependencyNotReadyError } from "../lib/dependency-not-ready.js";
 import type {
+  ConversationStep,
   InstagramUser,
   Lead,
   LeadStatus,
@@ -111,8 +113,47 @@ export class LeadRepository {
     return data as Lead | null;
   }
 
+  async hasPotentialPendingCommentTrigger(igAccountId: string, scopedUserId: string) {
+    const { data: linked, error: linkedError } = await this.db
+      .from("comment_triggers")
+      .select("id")
+      .eq("ig_account_id", igAccountId)
+      .eq("recipient_igsid", scopedUserId)
+      .in("status", ["processing", "sent"])
+      .limit(1);
+    if (linkedError) {
+      throw new AppError(
+        "Falha ao verificar dependência da mensagem",
+        500,
+        "COMMENT_TRIGGER_ERROR",
+        linkedError,
+      );
+    }
+    if ((linked ?? []).length > 0) return true;
+
+    const recentThreshold = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+    const { data: pending, error: pendingError } = await this.db
+      .from("comment_triggers")
+      .select("id")
+      .eq("ig_account_id", igAccountId)
+      .eq("status", "processing")
+      .is("recipient_igsid", null)
+      .gte("created_at", recentThreshold)
+      .limit(1);
+    if (pendingError) {
+      throw new AppError(
+        "Falha ao verificar dependência da mensagem",
+        500,
+        "COMMENT_TRIGGER_ERROR",
+        pendingError,
+      );
+    }
+    return (pending ?? []).length > 0;
+  }
+
   async recordAnswer(input: {
     leadId: string;
+    expectedStep: ConversationStep;
     questionKey: QuestionKey;
     answer: string;
     providerMessageId: string;
@@ -121,6 +162,7 @@ export class LeadRepository {
   }) {
     const { data, error } = await this.db.rpc("record_lead_answer", {
       p_lead_id: input.leadId,
+      p_expected_step: input.expectedStep,
       p_question_key: input.questionKey,
       p_answer: input.answer,
       p_provider_message_id: input.providerMessageId,
@@ -129,6 +171,9 @@ export class LeadRepository {
     });
 
     if (error) {
+      if (`${error.message} ${error.details ?? ""}`.includes("STEP_CONFLICT")) {
+        throw new DependencyNotReadyError("Estado da conversa mudou; o evento será reavaliado");
+      }
       throw new AppError("Falha ao salvar resposta", 500, "ANSWER_SAVE_ERROR", error);
     }
 
@@ -141,18 +186,23 @@ export class LeadRepository {
 
   async recordProof(input: {
     leadId: string;
+    expectedStep: ConversationStep;
     providerMessageId: string;
     attachments: Array<{ type: string; url?: string }>;
     responseText: string;
   }) {
     const { data, error } = await this.db.rpc("record_lead_proof", {
       p_lead_id: input.leadId,
+      p_expected_step: input.expectedStep,
       p_provider_message_id: input.providerMessageId,
       p_attachments: input.attachments,
       p_response_text: input.responseText,
     });
 
     if (error) {
+      if (`${error.message} ${error.details ?? ""}`.includes("STEP_CONFLICT")) {
+        throw new DependencyNotReadyError("Comprovante recebido antes do passo esperado");
+      }
       throw new AppError("Falha ao atualizar prova do lead", 500, "PROOF_SAVE_ERROR", error);
     }
     const lead = Array.isArray(data) ? data[0] : data;

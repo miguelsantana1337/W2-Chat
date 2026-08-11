@@ -61,7 +61,10 @@ export interface WebhookEventRecord {
   provider_event_id: string;
   event_type: string;
   ig_account_id: string | null;
+  conversation_key: string;
+  occurred_at: string;
+  received_at: string;
+  payload_version: number;
   payload: Record<string, unknown>;
   attempts: number;
 }
-

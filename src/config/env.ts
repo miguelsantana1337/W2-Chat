@@ -45,6 +45,12 @@ const schema = z.object({
   WEBHOOK_POLL_INTERVAL_MS: z.coerce.number().int().min(500).max(60_000).default(3_000),
   WEBHOOK_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(10),
   WEBHOOK_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(30).default(8),
+  WEBHOOK_CONVERSATION_LOCK_TTL_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(30)
+    .max(300)
+    .default(90),
   FEATURE_FLAGS_JSON: z.string().default("{}"),
 });
 
