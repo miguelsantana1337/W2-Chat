@@ -36,15 +36,21 @@ export class OutboundDispatcher {
 
   start() {
     if (this.timer) return;
-    this.timer = setInterval(() => void this.runUntilIdle(), env.OUTBOX_POLL_INTERVAL_MS);
+    this.timer = setInterval(() => this.wake(), env.OUTBOX_POLL_INTERVAL_MS);
     this.timer.unref();
-    void this.runUntilIdle();
+    this.wake();
     logger.info({ intervalMs: env.OUTBOX_POLL_INTERVAL_MS }, "Dispatcher da outbox iniciado");
   }
 
   stop() {
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
+  }
+
+  private wake() {
+    void this.runUntilIdle().catch((error) => {
+      logger.error({ err: error }, "Falha no ciclo do dispatcher da outbox");
+    });
   }
 
   runUntilIdle(maxBatches = 10) {

@@ -105,6 +105,7 @@ Preencha:
 | Variável | Uso |
 |---|---|
 | `SUPABASE_URL` | URL do projeto Supabase |
+| `SUPABASE_ANON_KEY` | chave pública usada pelo backend exclusivamente nas operações do Supabase Auth |
 | `SUPABASE_SERVICE_ROLE_KEY` | chave secreta `service_role` |
 | `SETTINGS_ENCRYPTION_KEY` | chave hexadecimal de 64 caracteres usada para criptografar os segredos salvos pelo painel |
 | `META_VERIFY_TOKEN` | bootstrap opcional; também pode ser configurado no painel |
@@ -116,7 +117,6 @@ Preencha:
 | `GIVEAWAY_KEYWORD` | palavra de disparo; padrão `SORTEIO` |
 | `REQUIRED_INSTAGRAM_PROFILES` | perfis separados por vírgula |
 | `FINAL_INSTRUCTIONS` | texto que acompanha o pedido do print |
-| `INTERNAL_API_KEY` | segredo com pelo menos 32 caracteres para `/internal/*` |
 
 Gere os segredos locais, por exemplo, com:
 
@@ -124,7 +124,7 @@ Gere os segredos locais, por exemplo, com:
 [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLower()
 ```
 
-Use valores diferentes para `INTERNAL_API_KEY` e `SETTINGS_ENCRYPTION_KEY`. A URL e a chave `service_role` do Supabase precisam continuar no `.env`, pois são necessárias antes que o painel possa abrir. Os segredos da Meta salvos no painel são criptografados com AES-256-GCM antes de serem enviados ao Supabase.
+A URL e as chaves `anon`/`service_role` do Supabase precisam continuar no `.env`, pois são necessárias para autenticação e operações confiáveis do backend. A `service_role` nunca é enviada ao navegador. Os segredos da Meta salvos no painel são criptografados com AES-256-GCM antes de serem enviados ao Supabase.
 
 ## 3. Rodar localmente
 
@@ -146,6 +146,7 @@ O servidor expõe:
 - `GET /health`
 - `GET /webhooks/meta` — verificação do webhook
 - `POST /webhooks/meta` — eventos da Meta
+- `GET/POST/DELETE /auth/*` — identidade, sessão, workspaces e membros
 - `GET /internal/leads`
 - `PATCH /internal/leads/:id/status`
 - `GET/PUT /internal/settings`
@@ -153,12 +154,14 @@ O servidor expõe:
 
 ## Painel administrativo
 
-Abra `http://localhost:5173` em desenvolvimento ou a raiz do domínio em produção. Entre com o valor de `INTERNAL_API_KEY`. A chave é trocada por uma sessão em cookie `HttpOnly`, não ficando salva no navegador.
+Abra `http://localhost:5173` em desenvolvimento ou a raiz do domínio em produção. Crie uma conta ou entre por e-mail e senha usando Supabase Auth. Access/refresh tokens ficam em cookies `HttpOnly`; as rotas privadas não aceitam a antiga chave administrativa como sessão de usuário.
 
 O painel contém:
 
 - **Visão geral:** indicadores, leads recentes e checklist da integração;
 - **Leads:** busca, filtros, ficha completa, visualização do print e mudança manual de status;
+- **Operações:** saúde das filas, dead letters e replay auditado;
+- **Equipe:** memberships, papéis e convites de uso único;
 - **Configuração > Integração Meta:** modo de login, versão, conta, tokens, callback e teste real de credenciais;
 - **Configuração > Campanha:** palavra-chave e perfis obrigatórios;
 - **Configuração > Mensagens:** edição de cada pergunta, instrução e confirmação do fluxo.
@@ -199,17 +202,12 @@ Referências de payload e comportamento: [Comment webhook](https://www.postman.c
 
 ## API interna
 
-Todas as rotas internas exigem:
-
-```text
-Authorization: Bearer <INTERNAL_API_KEY>
-```
+As rotas `/internal/*` exigem sessão de usuário válida, workspace ativo e papel suficiente. O backend valida os cookies `HttpOnly`, a origem nas mutações e a membership no servidor. IDs de workspace fornecidos pelo cliente nunca bastam para conceder acesso.
 
 ### Listar leads
 
 ```bash
-curl "http://localhost:3000/internal/leads?status=awaiting_validation&page=1&limit=25" \
-  -H "Authorization: Bearer SUA_INTERNAL_API_KEY"
+GET /internal/leads?status=awaiting_validation&page=1&limit=25
 ```
 
 Filtros aceitos:
@@ -221,10 +219,10 @@ Filtros aceitos:
 ### Mudar status
 
 ```bash
-curl -X PATCH "http://localhost:3000/internal/leads/UUID_DO_LEAD/status" \
-  -H "Authorization: Bearer SUA_INTERNAL_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"status":"validated","note":"Print conferido","changedBy":"maria"}'
+PATCH /internal/leads/UUID_DO_LEAD/status
+Content-Type: application/json
+
+{"status":"validated","note":"Print conferido","changedBy":"maria"}
 ```
 
 Cada mudança manual é registrada em `lead_status_history`.
@@ -255,8 +253,8 @@ O projeto está preparado para ser importado diretamente do GitHub como uma apli
 2. Não defina um Output Directory manual. O comando `pnpm build` gera o frontend em `public/` e a Vercel detecta `src/server.ts` como a Function Express.
 3. Em **Settings > Environment Variables**, configure no mínimo:
    - `SUPABASE_URL`
+   - `SUPABASE_ANON_KEY`
    - `SUPABASE_SERVICE_ROLE_KEY`
-   - `INTERNAL_API_KEY`
    - `SETTINGS_ENCRYPTION_KEY`
    - `CRON_SECRET`
 4. As variáveis `META_*`, `PUBLIC_BASE_URL`, textos e perfis podem ser definidos depois pelo painel. Se optar pelo bootstrap via ambiente, preencha também as variáveis correspondentes.
@@ -289,8 +287,8 @@ A Vercel envia `CRON_SECRET` automaticamente no header `Authorization` para cham
 
 - O corpo bruto do webhook é validado com HMAC SHA-256 antes de ser aceito.
 - Tokens e headers sensíveis são removidos dos logs.
-- A API interna usa um Bearer token separado do token da Meta.
+- A API privada usa Supabase Auth, cookies `HttpOnly`, validação de origem e autorização por papel.
 - O payload da Meta é persistido e deduplicado por ID de comentário/mensagem.
 - Não exponha `.env`, `service_role`, App Secret ou access token em frontend ou logs.
-- URLs de imagens fornecidas pela Meta podem expirar; se o print precisar ser preservado, adicione um job para baixá-lo para um bucket privado do Supabase Storage dentro da janela permitida.
+- URLs de imagens fornecidas pela Meta são baixadas por worker com allowlist/limite de tipo e tamanho, e o arquivo é salvo no bucket privado `lead-media`; o painel recebe apenas URL assinada de curta duração.
 - Nome, WhatsApp e localização são dados pessoais. Defina prazo de retenção, controle de acesso e base legal compatíveis com a LGPD e com o regulamento do sorteio.

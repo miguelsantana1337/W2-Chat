@@ -23,11 +23,12 @@ import { EmptyState, PageLoader, StatusBadge, formatDate } from "./ui";
 interface Props {
   notify: (message: string, tone?: "success" | "error") => void;
   onUnauthorized: () => void;
+  canManage: boolean;
 }
 
 const statusOptions = Object.entries(STATUS_LABELS) as Array<[LeadStatus, string]>;
 
-export function LeadsPage({ notify, onUnauthorized }: Props) {
+export function LeadsPage({ notify, onUnauthorized, canManage }: Props) {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -247,19 +248,21 @@ export function LeadsPage({ notify, onUnauthorized }: Props) {
                 )}
               </section>
 
-              <section className="detail-section">
-                <h3>Atualizar status</h3>
-                <div className="status-actions">
-                  <button disabled={updating} className="status-action status-action--approve" onClick={() => changeStatus("validated")}><CheckCircle2 size={18} /> Validar participação</button>
-                  <button disabled={updating} className="status-action status-action--reject" onClick={() => changeStatus("rejected")}><XCircle size={18} /> Rejeitar</button>
-                </div>
-                <label className="field field--compact">
-                  <span>Outro status</span>
-                  <select disabled={updating} value={selected.status} onChange={(event) => changeStatus(event.target.value as LeadStatus)}>
-                    {statusOptions.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-                  </select>
-                </label>
-              </section>
+              {canManage ? (
+                <section className="detail-section">
+                  <h3>Atualizar status</h3>
+                  <div className="status-actions">
+                    <button disabled={updating} className="status-action status-action--approve" onClick={() => changeStatus("validated")}><CheckCircle2 size={18} /> Validar participação</button>
+                    <button disabled={updating} className="status-action status-action--reject" onClick={() => changeStatus("rejected")}><XCircle size={18} /> Rejeitar</button>
+                  </div>
+                  <label className="field field--compact">
+                    <span>Outro status</span>
+                    <select disabled={updating} value={selected.status} onChange={(event) => changeStatus(event.target.value as LeadStatus)}>
+                      {statusOptions.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+                    </select>
+                  </label>
+                </section>
+              ) : null}
             </div>
             <footer className="lead-drawer__footer"><Check size={15} /> Atualizações ficam registradas no histórico</footer>
           </aside>

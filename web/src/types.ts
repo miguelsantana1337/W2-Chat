@@ -6,6 +6,50 @@ export type LeadStatus =
   | "rejected"
   | "disqualified";
 
+export type WorkspaceRole = "owner" | "admin" | "builder" | "operator" | "viewer";
+
+export interface WorkspaceSummary {
+  id: string;
+  slug: string;
+  name: string;
+  status: "active" | "suspended" | "pending_deletion" | "deleted";
+  timezone: string;
+  locale: string;
+}
+
+export interface WorkspaceMembership {
+  userId: string;
+  role: WorkspaceRole;
+  status: "invited" | "active" | "disabled";
+  workspace: WorkspaceSummary;
+}
+
+export interface AuthSession {
+  authenticated: boolean;
+  user: { userId: string; email: string | null; displayName: string | null } | null;
+  workspaces: WorkspaceMembership[];
+  activeWorkspace: WorkspaceMembership | null;
+  requiresEmailConfirmation?: boolean;
+}
+
+export interface WorkspaceMember {
+  userId: string;
+  displayName: string | null;
+  role: WorkspaceRole;
+  status: "invited" | "active" | "disabled";
+  acceptedAt: string | null;
+  createdAt: string;
+}
+
+export interface WorkspaceInvitation {
+  id: string;
+  email: string;
+  role: Exclude<WorkspaceRole, "owner">;
+  status: "pending" | "accepted" | "revoked" | "expired";
+  expiresAt: string;
+  createdAt: string;
+}
+
 export interface LeadAnswer {
   question_key: string;
   answer: string;

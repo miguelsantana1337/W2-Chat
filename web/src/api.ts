@@ -7,6 +7,11 @@ import type {
   OperationFailure,
   OperationFailureKind,
   OperationHealth,
+  AuthSession,
+  WorkspaceMembership,
+  WorkspaceMember,
+  WorkspaceInvitation,
+  WorkspaceRole,
 } from "./types";
 
 export class ApiError extends Error {
@@ -41,16 +46,78 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   async session() {
-    return request<{ authenticated: boolean }>("/admin/session");
+    return request<AuthSession>("/auth/session");
   },
-  async login(apiKey: string) {
-    return request<{ authenticated: boolean }>("/admin/session", {
+  async login(email: string, password: string) {
+    return request<AuthSession>("/auth/login", {
       method: "POST",
-      body: JSON.stringify({ apiKey }),
+      body: JSON.stringify({ email, password }),
+    });
+  },
+  async signup(displayName: string, email: string, password: string) {
+    return request<AuthSession>("/auth/signup", {
+      method: "POST",
+      body: JSON.stringify({ displayName, email, password }),
+    });
+  },
+  async requestRecovery(email: string) {
+    return request<{ accepted: boolean }>("/auth/recovery", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+  },
+  async confirmRecovery(accessToken: string, refreshToken: string, password: string) {
+    return request<AuthSession>("/auth/recovery/confirm", {
+      method: "POST",
+      body: JSON.stringify({ accessToken, refreshToken, password }),
     });
   },
   async logout() {
-    return request<void>("/admin/session", { method: "DELETE" });
+    return request<void>("/auth/session", { method: "DELETE" });
+  },
+  async createWorkspace(name: string, slug: string) {
+    const response = await request<{ data: WorkspaceMembership }>("/auth/workspaces", {
+      method: "POST",
+      body: JSON.stringify({ name, slug }),
+    });
+    return response.data;
+  },
+  async selectWorkspace(workspaceId: string) {
+    const response = await request<{ data: WorkspaceMembership }>("/auth/workspaces/select", {
+      method: "POST",
+      body: JSON.stringify({ workspaceId }),
+    });
+    return response.data;
+  },
+  async acceptInvitation(token: string) {
+    return request<{ accepted: boolean; workspaceId: string }>("/auth/invitations/accept", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    });
+  },
+  async members() {
+    const response = await request<{
+      data: { members: WorkspaceMember[]; invitations: WorkspaceInvitation[] };
+    }>("/auth/members");
+    return response.data;
+  },
+  async inviteMember(email: string, role: Exclude<WorkspaceRole, "owner">) {
+    const response = await request<{
+      data: { id: string; delivery: "manual"; inviteUrl: string };
+    }>("/auth/invitations", {
+      method: "POST",
+      body: JSON.stringify({ email, role }),
+    });
+    return response.data;
+  },
+  async changeMemberRole(userId: string, role: WorkspaceRole) {
+    return request<void>(`/auth/members/${userId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ role }),
+    });
+  },
+  async removeMember(userId: string) {
+    return request<void>(`/auth/members/${userId}`, { method: "DELETE" });
   },
   async stats() {
     const response = await request<{ data: DashboardStats }>("/internal/stats");

@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 
 import { LEAD_STATUSES } from "../types/domain.js";
-import { requireInternalApiKey } from "../middleware/admin-auth.js";
+import { requireWorkspacePermission } from "../middleware/user-auth.js";
 import type { LeadRepository } from "../repositories/lead.repository.js";
 import type { SettingsService } from "../services/settings.service.js";
 import type { MetaClient } from "../services/meta-client.js";
@@ -85,7 +85,6 @@ export function internalRouter(
   operations: OperationsRepository,
 ) {
   const router = Router();
-  router.use(requireInternalApiKey);
 
   router.get("/leads", async (req, res, next) => {
     try {
@@ -115,24 +114,35 @@ export function internalRouter(
     }
   });
 
-  router.get("/operations/dead-letters", async (req, res, next) => {
+  router.get(
+    "/operations/dead-letters",
+    requireWorkspacePermission("operations.read"),
+    async (req, res, next) => {
     try {
       const { kind, limit } = operationListSchema.parse(req.query);
       res.json({ data: await operations.listFailures(kind, limit) });
     } catch (error) {
       next(error);
     }
-  });
+    },
+  );
 
-  router.get("/operations/health", async (_req, res, next) => {
+  router.get(
+    "/operations/health",
+    requireWorkspacePermission("operations.read"),
+    async (_req, res, next) => {
     try {
       res.json({ data: await operations.health() });
     } catch (error) {
       next(error);
     }
-  });
+    },
+  );
 
-  router.post("/operations/dead-letters/:kind/:id/replay", async (req, res, next) => {
+  router.post(
+    "/operations/dead-letters/:kind/:id/replay",
+    requireWorkspacePermission("operations.replay"),
+    async (req, res, next) => {
     try {
       const kind = operationKindSchema.parse(req.params.kind) as OperationFailureKind;
       const id = uuidSchema.parse(req.params.id);
@@ -147,7 +157,8 @@ export function internalRouter(
     } catch (error) {
       next(error);
     }
-  });
+    },
+  );
 
   router.get("/settings", async (_req, res, next) => {
     try {
@@ -166,7 +177,7 @@ export function internalRouter(
     }
   });
 
-  router.put("/settings", async (req, res, next) => {
+  router.put("/settings", requireWorkspacePermission("settings.manage"), async (req, res, next) => {
     try {
       const input = settingsSchema.parse(req.body);
       res.json({ data: await settings.update(input) });
@@ -175,15 +186,22 @@ export function internalRouter(
     }
   });
 
-  router.post("/settings/test-meta", async (_req, res, next) => {
+  router.post(
+    "/settings/test-meta",
+    requireWorkspacePermission("settings.manage"),
+    async (_req, res, next) => {
     try {
       res.json({ data: await meta.testConnection() });
     } catch (error) {
       next(error);
     }
-  });
+    },
+  );
 
-  router.patch("/leads/:id/status", async (req, res, next) => {
+  router.patch(
+    "/leads/:id/status",
+    requireWorkspacePermission("leads.manage"),
+    async (req, res, next) => {
     try {
       const leadId = uuidSchema.parse(req.params.id);
       const body = statusSchema.parse(req.body);
@@ -197,7 +215,8 @@ export function internalRouter(
     } catch (error) {
       next(error);
     }
-  });
+    },
+  );
 
   return router;
 }

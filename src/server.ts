@@ -9,6 +9,7 @@ import { WebhookRepository } from "./repositories/webhook.repository.js";
 import { OutboxRepository } from "./repositories/outbox.repository.js";
 import { MediaCaptureRepository } from "./repositories/media-capture.repository.js";
 import { OperationsRepository } from "./repositories/operations.repository.js";
+import { IdentityRepository } from "./repositories/identity.repository.js";
 import { SettingsRepository } from "./repositories/settings.repository.js";
 import { ConversationService } from "./services/conversation.service.js";
 import { MetaClient } from "./services/meta-client.js";
@@ -16,12 +17,15 @@ import { WebhookWorker } from "./services/webhook-worker.js";
 import { SettingsService } from "./services/settings.service.js";
 import { OutboundDispatcher } from "./services/outbound-dispatcher.js";
 import { MediaCaptureWorker } from "./services/media-capture-worker.js";
+import { AuthService } from "./services/auth.service.js";
 
 const leads = new LeadRepository(supabase);
 const events = new WebhookRepository(supabase);
 const outboxRepository = new OutboxRepository(supabase);
 const media = new MediaCaptureRepository(supabase);
 const operations = new OperationsRepository(supabase);
+const identities = new IdentityRepository(supabase);
+const auth = new AuthService(identities, supabase);
 const settingsRepository = new SettingsRepository(supabase);
 const settings = new SettingsService(settingsRepository);
 const meta = new MetaClient(settings);
@@ -37,6 +41,8 @@ const app = createApp({
   mediaWorker,
   media,
   operations,
+  identities,
+  auth,
   settings,
   meta,
 });

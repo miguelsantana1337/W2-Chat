@@ -27,15 +27,21 @@ export class MediaCaptureWorker {
 
   start() {
     if (this.timer) return;
-    this.timer = setInterval(() => void this.runUntilIdle(), env.MEDIA_POLL_INTERVAL_MS);
+    this.timer = setInterval(() => this.wake(), env.MEDIA_POLL_INTERVAL_MS);
     this.timer.unref();
-    void this.runUntilIdle();
+    this.wake();
     logger.info({ intervalMs: env.MEDIA_POLL_INTERVAL_MS }, "Worker de mídia iniciado");
   }
 
   stop() {
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
+  }
+
+  private wake() {
+    void this.runUntilIdle().catch((error) => {
+      logger.error({ err: error }, "Falha no ciclo do worker de mídia");
+    });
   }
 
   runUntilIdle(maxBatches = 10) {

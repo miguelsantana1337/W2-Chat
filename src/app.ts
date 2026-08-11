@@ -16,8 +16,12 @@ import type { OutboundDispatcher } from "./services/outbound-dispatcher.js";
 import type { MediaCaptureWorker } from "./services/media-capture-worker.js";
 import type { MediaCaptureRepository } from "./repositories/media-capture.repository.js";
 import type { OperationsRepository } from "./repositories/operations.repository.js";
-import { adminSessionRouter } from "./routes/admin-session.routes.js";
+import type { IdentityRepository } from "./repositories/identity.repository.js";
+import type { AuthService } from "./services/auth.service.js";
+import { authRouter } from "./routes/auth.routes.js";
 import { cronRouter } from "./routes/cron.routes.js";
+import { requireUserSession, requireWorkspaceContext } from "./middleware/user-auth.js";
+import { requireSameOrigin } from "./middleware/same-origin.js";
 import { logger } from "./lib/logger.js";
 import { resolveRequestId } from "./lib/request-context.js";
 
@@ -31,6 +35,8 @@ export interface AppDependencies {
   mediaWorker: MediaCaptureWorker;
   media: MediaCaptureRepository;
   operations: OperationsRepository;
+  identities: IdentityRepository;
+  auth: AuthService;
 }
 
 export function createApp(dependencies: AppDependencies) {
@@ -68,7 +74,7 @@ export function createApp(dependencies: AppDependencies) {
   app.get("/health", (_req, res) => {
     res.json({ status: "ok", timestamp: new Date().toISOString() });
   });
-  app.use("/admin", adminSessionRouter());
+  app.use("/auth", authRouter(dependencies.auth, dependencies.identities));
   app.use(
     "/api/cron",
     cronRouter(dependencies.worker, dependencies.mediaWorker, dependencies.outbox),
@@ -85,6 +91,9 @@ export function createApp(dependencies: AppDependencies) {
   );
   app.use(
     "/internal",
+    requireSameOrigin,
+    requireUserSession(dependencies.auth),
+    requireWorkspaceContext(dependencies.identities),
     internalRouter(
       dependencies.leads,
       dependencies.settings,
@@ -98,7 +107,7 @@ export function createApp(dependencies: AppDependencies) {
   const webIndex = resolve(webDirectory, "index.html");
   if (existsSync(webIndex)) {
     app.use(express.static(webDirectory, { index: false, maxAge: "1h" }));
-    app.get(/^(?!\/(?:health|webhooks|internal|admin)(?:\/|$)).*/, (_req, res) => {
+    app.get(/^(?!\/(?:health|webhooks|internal|auth)(?:\/|$)).*/, (_req, res) => {
       res.sendFile(webIndex);
     });
   }

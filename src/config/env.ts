@@ -14,6 +14,7 @@ const schema = z.object({
     .default("info"),
   PUBLIC_BASE_URL: z.url().optional(),
   SUPABASE_URL: z.url(),
+  SUPABASE_ANON_KEY: z.string().min(20),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(20),
   META_VERIFY_TOKEN: optionalSecret,
   META_APP_SECRET: optionalSecret,
@@ -33,7 +34,6 @@ const schema = z.object({
     .trim()
     .min(1)
     .default("Agora siga os perfis indicados e envie aqui um print mostrando que concluiu essa etapa."),
-  INTERNAL_API_KEY: z.string().min(32),
   SETTINGS_ENCRYPTION_KEY: z
     .string()
     .regex(/^[a-f\d]{64}$/i, "Use 32 bytes em hexadecimal (64 caracteres)"),
