@@ -28,6 +28,14 @@ export class AutomationRepository {
     return data ?? [];
   }
 
+  async appReviewCapabilities() {
+    const { data, error } = await this.db.from("app_review_capabilities")
+      .select("capability_key,commercial_feature,review_status,live_test_status,evidence_reference,owner_user_id,next_review_at")
+      .in("capability_key", ["instagram.comment_automation", "instagram.messaging_automation"]);
+    if (error) throw new AppError("Falha ao consultar App Review", 500, "APP_REVIEW_CAPABILITY_ERROR", error);
+    return data ?? [];
+  }
+
   async listTriggers(workspaceId: string) {
     const { data, error } = await this.db.from("triggers")
       .select("*,trigger_versions!triggers_current_version_workspace_fk(id,version_number,type,config,priority,flow_version_id,content_hash,published_at),campaigns(id,name,status,starts_at,ends_at,current_version_id)")

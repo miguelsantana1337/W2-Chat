@@ -35,8 +35,10 @@ export function requireWorkspaceContext(identities: IdentityRepository) {
       if (!membership) {
         throw new AppError("Acesso ao workspace negado.", 403, "WORKSPACE_FORBIDDEN");
       }
-      if (membership.workspace.status === "suspended" && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
-        throw new AppError("Workspace suspenso para mutações.", 423, "WORKSPACE_SUSPENDED");
+      if (membership.workspace.status !== "active" && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+        const pendingDeletion = membership.workspace.status === "pending_deletion";
+        throw new AppError(pendingDeletion ? "Workspace congelado durante a exclusão." : "Workspace suspenso para mutações.",
+          423, pendingDeletion ? "WORKSPACE_PENDING_DELETION" : "WORKSPACE_SUSPENDED");
       }
       res.locals.authContext = { ...identity, membership } satisfies RequestAuthContext;
       next();

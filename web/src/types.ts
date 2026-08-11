@@ -373,6 +373,14 @@ export interface AutomationTrigger {
   config: Record<string, unknown>; priority: number; is_active: boolean; current_version_id: string | null;
   trigger_versions?: { id: string; version_number: number; flow_version_id: string; published_at: string } | null;
 }
+export interface AutomationCapabilityAccount {
+  id: string; username: string | null; rolloutMode: "beta" | "ga";
+  capabilities: { commentKeyword: boolean; directKeyword: boolean; postback: boolean };
+  appReview: {
+    commentAutomation: { approved: boolean; reviewStatus: string; liveTestStatus: string; evidenceReference: string | null };
+    messagingAutomation: { approved: boolean; reviewStatus: string; liveTestStatus: string; evidenceReference: string | null };
+  };
+}
 export interface AutomationCampaign {
   id: string; name: string; status: "draft" | "scheduled" | "active" | "paused" | "completed" | "archived";
   starts_at: string | null; ends_at: string | null; reentry_policy: Record<string, unknown>; current_version_id: string | null;
@@ -414,6 +422,16 @@ export interface OnboardingState {
   help: { version: number; href: string; policy: string };
   steps: Array<{ key: string; label: string; complete: boolean; href: string }>;
 }
+export interface GovernanceOverview {
+  decisions: Array<{ decision_key:string; title:string; status:string; parameters:Record<string,unknown>; approved_at:string|null }>;
+  policies: Array<{ id:string;category:string;version:number;retention_days:number;action:string;status:string;legal_basis:string;effective_at:string|null }>;
+  holds: Array<{ id:string;category:string;reason:string;legal_basis:string;expires_at:string|null }>;
+  jobs: Array<{ id:string;category:string;eligible_count:number;external_required:boolean;requested_by:string;status:string;cutoff_at:string;last_error:string|null;created_at:string }>;
+  evidence: Array<{ id:string;category:string;selected_count:number;database_affected_count:number;storage_deleted_count:number;result:string;recorded_at:string }>;
+  subjectRequests: Array<{ id:string;contact_id:string;request_type:string;scope:string[];legal_basis:string;due_at:string;requested_by:string;status:string;preview:Record<string,number>;output_expires_at:string|null;completed_at:string|null;created_at:string }>;
+  workspaceDeletion:null|{id:string;status:string;execute_after:string;created_at:string;completed_at:string|null};
+}
+export interface GaReadiness { gate:"GATE-GA";ready:boolean;blockers:Array<{code:string;message:string;reference?:string}> }
 
 export interface FlowValidationIssue {
   severity: "error" | "warning";

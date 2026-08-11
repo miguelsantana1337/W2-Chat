@@ -58,6 +58,14 @@ export class AuthService {
     };
   }
 
+  async reauthenticate(userId: string, email: string | null, password: string, context: AuditContext) {
+    if (!email) throw new AppError("Conta sem e-mail não pode confirmar esta ação.", 409, "REAUTH_EMAIL_REQUIRED");
+    const { data, error } = await this.clientFactory().auth.signInWithPassword({ email, password });
+    const valid = !error && data.user?.id === userId;
+    await this.audit("auth.sensitive_action_reauthenticated", valid ? "success" : "failure", { ...context, email }, userId);
+    if (!valid) throw new AppError("Confirmação de identidade inválida.", 401, "REAUTH_FAILED");
+  }
+
   async requestRecovery(email: string, context: AuditContext) {
     const redirectTo = env.PUBLIC_BASE_URL
       ? `${env.PUBLIC_BASE_URL.replace(/\/$/, "")}/`

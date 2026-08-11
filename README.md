@@ -177,6 +177,8 @@ O servidor expõe:
   alertas, runbooks e rebuild auditado
 - `GET/POST /billing/*` — catálogo, assinatura, checkout/portal, entitlements e
   onboarding; somente owner contrata
+- `GET/POST /governance/*` — retenção, legal hold, titular, export privado e
+  exclusão de workspace com reautenticação
 - `POST /webhooks/billing` e `POST /webhooks/email` — ledgers autenticados,
   idempotentes e recuperáveis
 - `GET /status` e `GET /status/docs/onboarding-v1` — estado e ajuda pública sem
@@ -216,6 +218,8 @@ O painel contém:
   ledger de assinatura e [entitlements explicáveis](./docs/product/billing-entitlements.md);
 - **Onboarding:** checklist derivado do estado real, dispensável e retomável,
   conforme o [guia versionado](./docs/product/onboarding.md);
+- **Governança:** dry-run de retenção, aprovação separada, legal hold,
+  solicitações de titular e [descarte auditado](./docs/governance/retention-and-erasure.md);
 - **Operações:** saúde das filas, dead letters e replay auditado;
 - **Equipe:** memberships, papéis e convites de uso único;
 - **Configuração > Integração Meta:** conexão guiada, seleção da conta profissional, saúde, reconexão e desconexão, sem campos de token ou App Secret;

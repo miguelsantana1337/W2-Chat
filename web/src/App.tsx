@@ -14,6 +14,7 @@ import {
   UserRoundCog,
   Workflow,
   CreditCard,
+  ShieldCheck,
 } from "lucide-react";
 import { api, ApiError } from "./api";
 import { ContactsPage } from "./components/ContactsPage";
@@ -27,9 +28,10 @@ import { InboxPage } from "./components/InboxPage";
 import { AutomationPage } from "./components/AutomationPage";
 import { AnalyticsPage } from "./components/AnalyticsPage";
 import { BillingPage } from "./components/BillingPage";
+import { GovernancePage } from "./components/GovernancePage";
 import type { AuthSession, WorkspaceMembership, WorkspaceRole } from "./types";
 
-type View = "overview" | "analytics" | "flows" | "automation" | "leads" | "inbox" | "operations" | "billing" | "members" | "settings";
+type View = "overview" | "analytics" | "flows" | "automation" | "leads" | "inbox" | "operations" | "billing" | "governance" | "members" | "settings";
 type Toast = { message: string; tone: "success" | "error" } | null;
 
 const navItems = [
@@ -41,6 +43,7 @@ const navItems = [
   { id: "inbox" as const, label: "Inbox", icon: MessageCircleMore, roles: ["owner", "admin", "operator"] as WorkspaceRole[] },
   { id: "operations" as const, label: "Operações", icon: Activity, roles: ["owner", "admin", "operator"] as WorkspaceRole[] },
   { id: "billing" as const, label: "Assinatura", icon: CreditCard, roles: ["owner", "admin"] as WorkspaceRole[] },
+  { id: "governance" as const, label: "Governança", icon: ShieldCheck, roles: ["owner", "admin", "operator"] as WorkspaceRole[] },
   { id: "members" as const, label: "Equipe", icon: UserRoundCog, roles: ["owner", "admin"] as WorkspaceRole[] },
   { id: "settings" as const, label: "Configuração", icon: Settings2, roles: ["owner", "admin"] as WorkspaceRole[] },
 ];
@@ -531,6 +534,7 @@ export function App() {
         {view === "inbox" && <InboxPage {...pageProps} canManageQuickReplies={["owner", "admin"].includes(activeMembership.role)} />}
         {view === "operations" && <OperationsPage {...pageProps} />}
         {view === "billing" && <BillingPage {...pageProps} role={activeMembership.role} />}
+        {view === "governance" && <GovernancePage {...pageProps} role={activeMembership.role} userId={session.user.userId} />}
         {view === "members" && (
           <MembersPage
             {...pageProps}

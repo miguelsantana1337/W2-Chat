@@ -45,6 +45,8 @@ import { BillingWorker } from "./services/billing-worker.js";
 import { NotificationRepository } from "./repositories/notification.repository.js";
 import { NotificationWorker } from "./services/notification-worker.js";
 import { createBillingAdapter } from "./billing/adapter.js";
+import { GovernanceRepository } from "./repositories/governance.repository.js";
+import { GovernanceWorker } from "./services/governance-worker.js";
 
 const leads = new LeadRepository(supabase);
 const events = new WebhookRepository(supabase);
@@ -74,6 +76,8 @@ const notificationRepository = new NotificationRepository(supabase);
 const billing = new BillingService(billingRepository, createBillingAdapter());
 const billingWorker = new BillingWorker(billingRepository, notificationRepository);
 const notificationWorker = new NotificationWorker(notificationRepository);
+const governance = new GovernanceRepository(supabase);
+const governanceWorker = new GovernanceWorker(governance);
 const inboxRepository = new InboxRepository(supabase);
 const inbox = new InboxService(inboxRepository, flowEngine);
 const flowJobs = new FlowJobWorker(flowRuntimeRepository, flowEngine);
@@ -114,6 +118,8 @@ const app = createApp({
   notifications: notificationRepository,
   notificationWorker,
   database: supabase,
+  governance,
+  governanceWorker,
   meta,
 });
 
@@ -129,6 +135,7 @@ if (!process.env.VERCEL) {
     analyticsWorker.start();
     billingWorker.start();
     notificationWorker.start();
+    governanceWorker.start();
     logger.info(
       {
         port: env.PORT,
@@ -149,6 +156,7 @@ if (!process.env.VERCEL) {
     analyticsWorker.stop();
     billingWorker.stop();
     notificationWorker.stop();
+    governanceWorker.stop();
     server.close((error) => {
       if (error) {
         logger.error({ err: error }, "Erro ao encerrar servidor");

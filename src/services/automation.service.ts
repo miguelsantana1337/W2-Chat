@@ -11,6 +11,15 @@ import type { GenericDomainService } from "./generic-domain.service.js";
 interface StoredCommentPayload { accountId?: string; value?: MetaCommentValue; }
 interface StoredMessagePayload { accountId?: string; messaging?: MetaMessagingEvent; }
 
+const APP_REVIEW_CAPABILITIES = {
+  comment_keyword: "instagram.comment_automation",
+  dm_keyword: "instagram.messaging_automation",
+  dm_catch_all: "instagram.messaging_automation",
+  postback: "instagram.messaging_automation",
+} as const;
+
+type TriggerType = keyof typeof APP_REVIEW_CAPABILITIES;
+
 function versionOf(row: Record<string, unknown>) {
   const value = row.trigger_versions;
   return (Array.isArray(value) ? value[0] : value) as { id: string; version_number: number; type: string; config: Record<string, unknown>; priority: number; flow_version_id: string } | null;
@@ -37,6 +46,35 @@ export class AutomationService {
     return { campaigns, triggers, beta: await this.repository.betaStatus(workspaceId) };
   }
 
+  private capabilityKeyForTrigger(type: string) {
+    return APP_REVIEW_CAPABILITIES[type as TriggerType];
+  }
+
+  private capabilityKeyForEvent(eventType: string) {
+    return eventType === "comment" ? APP_REVIEW_CAPABILITIES.comment_keyword
+      : ["message", "postback"].includes(eventType) ? APP_REVIEW_CAPABILITIES.dm_keyword : undefined;
+  }
+
+  private async approvedAppReviewCapabilities() {
+    const rows = await this.repository.appReviewCapabilities();
+    return new Map(rows.map((row) => [row.capability_key, {
+      approved: row.review_status === "approved" && row.live_test_status === "passed" && Boolean(row.evidence_reference)
+        && Boolean(row.owner_user_id) && Boolean(row.next_review_at) && new Date(row.next_review_at).getTime() > Date.now(),
+      reviewStatus: row.review_status,
+      liveTestStatus: row.live_test_status,
+      evidenceReference: row.evidence_reference,
+    }]));
+  }
+
+  private async assertCommercialCapability(workspaceId: string, triggerType: string) {
+    if (!featureFlags.isEnabled("gaRollout", workspaceId)) return;
+    const capabilityKey = this.capabilityKeyForTrigger(triggerType);
+    const capability = capabilityKey ? (await this.approvedAppReviewCapabilities()).get(capabilityKey) : undefined;
+    if (!capability?.approved) throw new AppError(
+      "Capability ainda não aprovada para uso comercial.", 403, "APP_REVIEW_CAPABILITY_BLOCKED", { capabilityKey }, true,
+    );
+  }
+
   validateTrigger(type: string, config: Record<string, unknown>) {
     if (["comment_keyword", "dm_keyword"].includes(type)) return keywordTriggerConfigSchema.parse(config);
     if (type === "dm_catch_all") return zCatchAll(config);
@@ -54,6 +92,7 @@ export class AutomationService {
 
   async createTrigger(input: Parameters<GenericDomainRepository["createTrigger"]>[0]) {
     await this.assertBeta(input.workspaceId); this.validateTrigger(input.type, input.config);
+    await this.assertCommercialCapability(input.workspaceId, input.type);
     return this.domainRepository.createTrigger({ ...input, isActive: false });
   }
 
@@ -62,6 +101,7 @@ export class AutomationService {
     const current = (await this.repository.listTriggers(input.workspaceId)).find((trigger) => trigger.id === input.triggerId);
     if (!current) throw new AppError("Trigger não encontrado", 404, "TRIGGER_NOT_FOUND");
     this.validateTrigger(input.type ?? current.type, input.config ?? current.config as Record<string, unknown>);
+    await this.assertCommercialCapability(input.workspaceId, input.type ?? current.type);
     return this.repository.updateTrigger(input);
   }
 
@@ -71,6 +111,7 @@ export class AutomationService {
     const current = triggers.find((trigger) => trigger.id === triggerId);
     if (!current) throw new AppError("Trigger não encontrado", 404, "TRIGGER_NOT_FOUND");
     this.validateTrigger(current.type, current.config as Record<string, unknown>);
+    await this.assertCommercialCapability(workspaceId, current.type);
     const routingFamily = (type: string) => ["dm_keyword", "dm_catch_all"].includes(type) ? "direct_message" : type;
     const conflicts = triggers.filter((trigger) => trigger.id !== triggerId && trigger.is_active
       && trigger.channel_account_id === current.channel_account_id
@@ -87,11 +128,20 @@ export class AutomationService {
 
   async capabilities(workspaceId: string) {
     await this.assertBeta(workspaceId);
-    const accounts = await this.repository.channelCapabilities(workspaceId);
+    const gaEnforced = featureFlags.isEnabled("gaRollout", workspaceId);
+    const [accounts, appReview] = await Promise.all([
+      this.repository.channelCapabilities(workspaceId),
+      this.approvedAppReviewCapabilities(),
+    ]);
+    const commentReview = appReview.get(APP_REVIEW_CAPABILITIES.comment_keyword);
+    const messagingReview = appReview.get(APP_REVIEW_CAPABILITIES.dm_keyword);
     return accounts.map((account) => ({ ...account, capabilities: {
-      commentKeyword: account.permissions.includes("instagram_manage_comments"),
-      directKeyword: account.permissions.includes("instagram_manage_messages"),
-      postback: account.permissions.includes("instagram_manage_messages"),
+      commentKeyword: account.permissions.includes("instagram_manage_comments") && (!gaEnforced || Boolean(commentReview?.approved)),
+      directKeyword: account.permissions.includes("instagram_manage_messages") && (!gaEnforced || Boolean(messagingReview?.approved)),
+      postback: account.permissions.includes("instagram_manage_messages") && (!gaEnforced || Boolean(messagingReview?.approved)),
+    }, rolloutMode: gaEnforced ? "ga" : "beta", appReview: {
+      commentAutomation: commentReview ?? { approved: false, reviewStatus: "not_submitted", liveTestStatus: "not_run", evidenceReference: null },
+      messagingAutomation: messagingReview ?? { approved: false, reviewStatus: "not_submitted", liveTestStatus: "not_run", evidenceReference: null },
     } }));
   }
 
@@ -105,6 +155,15 @@ export class AutomationService {
       || !featureFlags.isEnabled("betaProgram", event.workspace_id)) return false;
     const beta = await this.repository.betaStatus(event.workspace_id);
     if (beta?.status !== "enabled") return false;
+    if (featureFlags.isEnabled("gaRollout", event.workspace_id)) {
+      const capabilityKey = this.capabilityKeyForEvent(event.event_type);
+      const capability = capabilityKey ? (await this.approvedAppReviewCapabilities()).get(capabilityKey) : undefined;
+      if (!capability?.approved) {
+        await this.repository.recordDecision({ workspace_id: event.workspace_id, source_event_id: event.id,
+          decision: "blocked", reason: "app_review_capability_missing", metadata: { eventType: event.event_type, capabilityKey } });
+        return true;
+      }
+    }
     const externalAccountId = event.ig_account_id;
     if (!externalAccountId) return true;
     const channel = await this.repository.channelByExternalId(event.workspace_id, externalAccountId);

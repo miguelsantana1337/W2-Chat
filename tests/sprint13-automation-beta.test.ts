@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/config/runtime-feature-flags.js", () => ({
-  featureFlags: { isEnabled: vi.fn().mockReturnValue(true) },
+  featureFlags: { isEnabled: vi.fn((name: string) => name === "betaProgram") },
 }));
 
 import { evaluateCommentTrigger, keywordTriggerConfigSchema, matchKeyword } from "../src/automation/trigger-matcher.js";

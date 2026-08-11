@@ -6,6 +6,7 @@ import type {
   PlatformIdentity,
   PlatformWorkspace,
   WorkspaceDiagnostics,
+  GaReadiness,
 } from "../types";
 
 interface Props {
@@ -20,12 +21,14 @@ export function PlatformConsolePage({ onLogout }: Props) {
   const [diagnostics, setDiagnostics] = useState<WorkspaceDiagnostics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [gate, setGate] = useState<GaReadiness | null>(null);
 
   useEffect(() => {
-    Promise.all([api.platformSession(), api.platformWorkspaces()])
-      .then(([nextIdentity, nextWorkspaces]) => {
+    Promise.all([api.platformSession(), api.platformWorkspaces(), api.gaReadiness("platform-v1")])
+      .then(([nextIdentity, nextWorkspaces, nextGate]) => {
         setIdentity(nextIdentity);
         setWorkspaces(nextWorkspaces);
+        setGate(nextGate);
       })
       .catch((cause) => setError(cause instanceof Error ? cause.message : "Acesso W2 negado."))
       .finally(() => setLoading(false));
@@ -75,6 +78,8 @@ export function PlatformConsolePage({ onLogout }: Props) {
 
       {error ? <div className="form-error" role="alert">{error}</div> : null}
 
+      {gate ? <section className={`panel platform-gate ${gate.ready ? "platform-gate--ready" : ""}`}><div><ShieldCheck size={20}/><span><strong>{gate.gate}: {gate.ready ? "pronto" : "bloqueado"}</strong><small>O código não substitui aprovações e exercícios externos.</small></span></div>{gate.ready ? <p>Todas as evidências obrigatórias estão válidas.</p> : <ul>{gate.blockers.slice(0,8).map((blocker,index)=><li key={`${blocker.code}-${blocker.reference??index}`}>{blocker.message}</li>)}</ul>}</section> : null}
+
       <section className="platform-workspace-grid" aria-label="Workspaces da plataforma">
         {workspaces.map((workspace) => (
           <article className="panel platform-workspace-card" key={workspace.id}>
@@ -90,6 +95,7 @@ export function PlatformConsolePage({ onLogout }: Props) {
               <div><dt>Lag de fila</dt><dd>{workspace.health.lagSeconds}s</dd></div>
               <div><dt>Retries</dt><dd>{workspace.health.retries}</dd></div>
               <div><dt>Falhas de envio</dt><dd>{workspace.health.deliveryFailures}</dd></div>
+              <div><dt>E-mail/bounce</dt><dd>{workspace.health.notificationFailures}</dd></div>
               <div><dt>Alertas abertos</dt><dd>{workspace.health.openAlerts}</dd></div>
               <div><dt>Uso (30 dias)</dt><dd>{workspace.health.meteredUnits}</dd></div>
               <div><dt>Custo estimado</dt><dd>{workspace.health.estimatedCostMicros > 0 ? (workspace.health.estimatedCostMicros / 1_000_000).toFixed(4) : "não calibrado"}</dd></div>

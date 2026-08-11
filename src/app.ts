@@ -56,6 +56,9 @@ import { billingWebhookRouter } from "./routes/billing-webhook.routes.js";
 import { statusRouter } from "./routes/status.routes.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { emailWebhookRouter } from "./routes/email-webhook.routes.js";
+import type { GovernanceRepository } from "./repositories/governance.repository.js";
+import type { GovernanceWorker } from "./services/governance-worker.js";
+import { governanceRouter } from "./routes/governance.routes.js";
 
 export interface AppDependencies {
   leads: LeadRepository;
@@ -78,6 +81,8 @@ export interface AppDependencies {
   notifications: NotificationRepository;
   notificationWorker: NotificationWorker;
   database: SupabaseClient;
+  governance: GovernanceRepository;
+  governanceWorker: GovernanceWorker;
   meta: MetaClient;
   outbox: OutboundDispatcher;
   mediaWorker: MediaCaptureWorker;
@@ -134,7 +139,14 @@ export function createApp(dependencies: AppDependencies) {
   );
   app.use(
     "/api/cron",
-    cronRouter(dependencies.worker, dependencies.mediaWorker, dependencies.outbox, dependencies.flowJobs, dependencies.contactDataJobs, dependencies.analyticsWorker, dependencies.billingWorker, dependencies.notificationWorker),
+    cronRouter(dependencies.worker, dependencies.mediaWorker, dependencies.outbox, dependencies.flowJobs, dependencies.contactDataJobs, dependencies.analyticsWorker, dependencies.billingWorker, dependencies.notificationWorker, dependencies.governanceWorker),
+  );
+  app.use(
+    "/governance",
+    requireSameOrigin,
+    requireUserSession(dependencies.auth),
+    requireWorkspaceContext(dependencies.identities),
+    governanceRouter(dependencies.governance, dependencies.governanceWorker, dependencies.auth),
   );
   app.use(
     "/webhooks/meta",
@@ -217,7 +229,7 @@ export function createApp(dependencies: AppDependencies) {
     requireSameOrigin,
     requireUserSession(dependencies.auth),
     requirePlatformUser(dependencies.platform),
-    platformRouter(dependencies.platform),
+    platformRouter(dependencies.platform, dependencies.governance),
   );
   app.use(
     "/internal",
@@ -237,7 +249,7 @@ export function createApp(dependencies: AppDependencies) {
   const webIndex = resolve(webDirectory, "index.html");
   if (existsSync(webIndex)) {
     app.use(express.static(webDirectory, { index: false, maxAge: "1h" }));
-    app.get(/^(?!\/(?:health|webhooks|internal|auth|platform|channels|domain)(?:\/|$)).*/, (_req, res) => {
+    app.get(/^(?!\/(?:health|status|webhooks|internal|auth|platform|channels|domain|billing|analytics|automation|inbox|crm|governance|api)(?:\/|$)).*/, (_req, res) => {
       res.sendFile(webIndex);
     });
   }

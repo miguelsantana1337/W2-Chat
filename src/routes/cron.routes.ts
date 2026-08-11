@@ -10,6 +10,7 @@ import type { ContactDataJobWorker } from "../services/contact-data-job-worker.j
 import type { AnalyticsWorker } from "../services/analytics-worker.js";
 import type { BillingWorker } from "../services/billing-worker.js";
 import type { NotificationWorker } from "../services/notification-worker.js";
+import type { GovernanceWorker } from "../services/governance-worker.js";
 
 function validSecret(authorization: string | undefined) {
   if (!env.CRON_SECRET || !authorization?.startsWith("Bearer ")) return false;
@@ -27,6 +28,7 @@ export function cronRouter(
   analytics: AnalyticsWorker,
   billing: BillingWorker,
   notifications: NotificationWorker,
+  governance: GovernanceWorker,
 ) {
   const router = Router();
 
@@ -45,7 +47,8 @@ export function cronRouter(
       const analyticsJobsProcessed = await analytics.runUntilIdle(5);
       const billingEventsProcessed = await billing.runUntilIdle(5);
       const notificationsProcessed = await notifications.runUntilIdle(5);
-      res.json({ processed, captured, sent, flowJobsProcessed, contactDataJobsProcessed, analyticsJobsProcessed, billingEventsProcessed, notificationsProcessed, timestamp: new Date().toISOString() });
+      const governanceProcessed = await governance.runUntilIdle(5);
+      res.json({ processed, captured, sent, flowJobsProcessed, contactDataJobsProcessed, analyticsJobsProcessed, billingEventsProcessed, notificationsProcessed, governanceProcessed, timestamp: new Date().toISOString() });
     } catch (error) {
       next(error);
     }

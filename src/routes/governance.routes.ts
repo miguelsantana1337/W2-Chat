@@ -1,0 +1,22 @@
+import { Router } from "express";
+import { z } from "zod";
+
+import { getAuthContext, requireWorkspacePermission, requireWorkspaceRoles } from "../middleware/user-auth.js";
+import type { GovernanceRepository } from "../repositories/governance.repository.js";
+import type { GovernanceWorker } from "../services/governance-worker.js";
+import type { AuthService } from "../services/auth.service.js";
+
+const category=z.enum(["messages","media","events","audit","exports","technical_logs","backups"]);
+const uuid=z.uuid();
+
+export function governanceRouter(governance:GovernanceRepository,worker:GovernanceWorker,auth:AuthService){const router=Router();
+  router.get("/overview",requireWorkspacePermission("governance.read"),async(_req,res,next)=>{try{const context=getAuthContext(res);res.json({data:await governance.overview(context.membership.workspace.id)});}catch(error){next(error);}});
+  router.post("/retention/previews",requireWorkspacePermission("governance.manage"),async(req,res,next)=>{try{const input=z.object({category,requestKey:z.string().min(8).max(120)}).parse(req.body);const context=getAuthContext(res);res.status(201).json({data:await governance.retentionPreview({workspaceId:context.membership.workspace.id,actorUserId:context.userId,...input})});}catch(error){next(error);}});
+  router.post("/retention/jobs/:id/approve",requireWorkspacePermission("governance.manage"),async(req,res,next)=>{try{z.object({confirm:z.literal(true)}).parse(req.body);const context=getAuthContext(res);const data=await governance.approveRetention(context.membership.workspace.id,uuid.parse(req.params.id),context.userId);if((data as {status?:string}).status==="approved")void worker.runUntilIdle();res.json({data});}catch(error){next(error);}});
+  router.post("/subject-requests",requireWorkspacePermission("governance.manage"),async(req,res,next)=>{try{const input=z.object({contactId:uuid,requestType:z.enum(["export","delete","anonymize"]),scope:z.array(z.string().trim().min(1).max(80)).min(1).max(30),legalBasis:z.string().trim().min(10).max(1000),verificationMethod:z.string().trim().min(5).max(300),dueAt:z.iso.datetime({offset:true}),ownerUserId:uuid}).parse(req.body);const context=getAuthContext(res);res.status(201).json({data:await governance.createSubjectRequest({workspaceId:context.membership.workspace.id,actorUserId:context.userId,...input})});}catch(error){next(error);}});
+  router.post("/subject-requests/:id/preview",requireWorkspacePermission("governance.manage"),async(req,res,next)=>{try{const context=getAuthContext(res);res.json({data:await governance.previewSubject(context.membership.workspace.id,uuid.parse(req.params.id),context.userId)});}catch(error){next(error);}});
+  router.post("/subject-requests/:id/approve",requireWorkspacePermission("governance.manage"),async(req,res,next)=>{try{z.object({confirm:z.literal(true)}).parse(req.body);const context=getAuthContext(res);const data=await governance.approveSubject(context.membership.workspace.id,uuid.parse(req.params.id),context.userId);void worker.runUntilIdle();res.json({data});}catch(error){next(error);}});
+  router.post("/subject-requests/:id/access",requireWorkspacePermission("governance.manage"),async(req,res,next)=>{try{const {password}=z.object({password:z.string().min(8).max(128)}).parse(req.body);const context=getAuthContext(res);await auth.reauthenticate(context.userId,context.email,password,{requestId:String(req.id),ip:req.ip??"unknown"});res.json({data:await governance.subjectExportAccess(context.membership.workspace.id,uuid.parse(req.params.id))});}catch(error){next(error);}});
+  router.post("/workspace-deletion",requireWorkspaceRoles("owner"),async(req,res,next)=>{try{const input=z.object({password:z.string().min(8).max(128),reason:z.string().trim().min(10).max(1000),confirm:z.literal("EXCLUIR WORKSPACE")}).parse(req.body);const context=getAuthContext(res);await auth.reauthenticate(context.userId,context.email,input.password,{requestId:String(req.id),ip:req.ip??"unknown"});res.status(202).json({data:await governance.createWorkspaceDeletion({workspaceId:context.membership.workspace.id,actorUserId:context.userId,reason:input.reason})});}catch(error){next(error);}});
+  router.delete("/workspace-deletion",requireWorkspaceRoles("owner"),async(_req,res,next)=>{try{const context=getAuthContext(res);res.json({data:await governance.cancelWorkspaceDeletion(context.membership.workspace.id,context.userId)});}catch(error){next(error);}});
+  return router;}

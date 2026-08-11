@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(53);
+select plan(68);
 
 select has_column('public', 'leads', 'workspace_id', 'leads: ownership column exists');
 select col_not_null('public', 'leads', 'workspace_id', 'leads: ownership is mandatory');
@@ -27,6 +27,21 @@ select has_table('public', 'entitlement_policy_versions', 'billing: versioned en
 select has_table('public', 'onboarding_preferences', 'onboarding: resumable visual preference exists');
 select has_table('public', 'transactional_notification_outbox', 'notifications: durable idempotent outbox exists');
 select has_table('public', 'public_status_incidents', 'status: public incident projection exists');
+select has_table('public', 'governance_decisions', 'governance: blocking decisions are explicit');
+select has_table('public', 'retention_policy_versions', 'governance: retention policy is versioned');
+select has_table('public', 'legal_holds', 'governance: scoped legal holds exist');
+select has_table('public', 'retention_jobs', 'governance: retention dry-run and execution jobs exist');
+select has_table('public', 'retention_evidence', 'governance: erasure evidence excludes removed data');
+select has_table('public', 'data_subject_requests', 'governance: subject requests are traceable');
+select has_table('public', 'workspace_deletion_requests', 'governance: workspace deletion has cooling-off');
+select has_table('public', 'release_evidence', 'ga: release evidence registry exists');
+select has_table('public', 'security_findings', 'security: formal finding lifecycle exists');
+select has_table('public', 'resilience_exercises', 'resilience: restore and load exercises exist');
+select has_table('public', 'app_review_capabilities', 'meta: commercial capabilities map to evidence');
+select has_table('public', 'ga_releases', 'ga: release state machine exists');
+select has_table('public', 'ga_rollout_cohorts', 'ga: progressive workspace cohorts exist');
+select policies_are('public','data_subject_requests',array['subject_requests_member_read'],'governance/subject: tenant read policy exists');
+select policies_are('public','retention_jobs',array['retention_jobs_member_read'],'governance/retention: tenant read policy exists');
 select policies_are(
   'public',
   'leads',

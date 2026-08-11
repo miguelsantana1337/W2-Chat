@@ -7,6 +7,7 @@ export const FEATURE_FLAG_NAMES = [
   "flowBuilder",
   "betaProgram",
   "billingEnforcement",
+  "gaRollout",
   "legacyGiveawayRuntime",
 ] as const;
 
@@ -27,6 +28,7 @@ const featureFlagsSchema = z
     flowBuilder: flagSchema.optional(),
     betaProgram: flagSchema.optional(),
     billingEnforcement: flagSchema.optional(),
+    gaRollout: flagSchema.optional(),
     legacyGiveawayRuntime: flagSchema.optional(),
   })
   .strict();

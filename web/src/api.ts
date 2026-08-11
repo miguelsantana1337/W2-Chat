@@ -37,6 +37,7 @@ import type {
   InboxTranscriptItem,
   QuickReply,
   AutomationTrigger,
+  AutomationCapabilityAccount,
   AutomationCampaign,
   ExecutionDetail,
   AnalyticsDashboard,
@@ -45,6 +46,8 @@ import type {
   BillingPrice,
   BillingStatus,
   OnboardingState,
+  GovernanceOverview,
+  GaReadiness,
 } from "./types";
 
 export class ApiError extends Error {
@@ -431,7 +434,7 @@ export const api = {
   async createQuickReply(input: { name: string; shortcut: string; body: string; sortOrder: number }) { const response = await request<{ data: QuickReply }>("/inbox/quick-replies", { method: "POST", body: JSON.stringify(input) }); return response.data; },
   async updateQuickReply(replyId: string, input: Partial<{ name: string; shortcut: string; body: string; sortOrder: number; archived: boolean }>) { const response = await request<{ data: QuickReply }>(`/inbox/quick-replies/${replyId}`, { method: "PATCH", body: JSON.stringify(input) }); return response.data; },
   async automationOverview() { const response = await request<{ data: { campaigns: AutomationCampaign[]; triggers: AutomationTrigger[]; beta: Record<string, unknown> } }>("/automation/overview"); return response.data; },
-  async automationCapabilities() { const response = await request<{ data: Array<{ id: string; username: string | null; capabilities: Record<string, boolean> }> }>("/automation/capabilities"); return response.data; },
+  async automationCapabilities() { const response = await request<{ data: AutomationCapabilityAccount[] }>("/automation/capabilities"); return response.data; },
   async previewTrigger(type: AutomationTrigger["type"], config: Record<string, unknown>, examples: string[]) { const response = await request<{ data: Array<{ example: string; matched: boolean; keyword?: string | null }> }>("/automation/triggers/preview", { method: "POST", body: JSON.stringify({ type, config, examples }) }); return response.data; },
   async createAutomationTrigger(input: { campaignId?: string; flowId: string; channelAccountId: string; type: AutomationTrigger["type"]; config: Record<string, unknown>; priority: number }) { const response = await request<{ data: AutomationTrigger }>("/automation/triggers", { method: "POST", body: JSON.stringify(input) }); return response.data; },
   async publishAutomationTrigger(triggerId: string) { const response = await request<{ data: Record<string, unknown> }>(`/automation/triggers/${triggerId}/publish`, { method: "POST" }); return response.data; },
@@ -452,6 +455,15 @@ export const api = {
   async billingPortal() { const response = await request<{ data: { url: string } }>("/billing/portal", { method: "POST", body: JSON.stringify({ returnPath: "/#billing" }) }); return response.data; },
   async onboarding() { const response = await request<{ data: OnboardingState }>("/billing/onboarding"); return response.data; },
   async setOnboardingVisibility(dismissed: boolean) { await request("/billing/onboarding/visibility", { method: "POST", body: JSON.stringify({ dismissed }) }); },
+  async governanceOverview() { const response=await request<{data:GovernanceOverview}>("/governance/overview");return response.data; },
+  async createRetentionPreview(category:string,requestKey:string){const response=await request<{data:GovernanceOverview["jobs"][number]}>("/governance/retention/previews",{method:"POST",body:JSON.stringify({category,requestKey})});return response.data;},
+  async approveRetentionJob(id:string){const response=await request<{data:GovernanceOverview["jobs"][number]}>(`/governance/retention/jobs/${id}/approve`,{method:"POST",body:JSON.stringify({confirm:true})});return response.data;},
+  async createSubjectRequest(input:{contactId:string;requestType:"export"|"delete"|"anonymize";scope:string[];legalBasis:string;verificationMethod:string;dueAt:string;ownerUserId:string}){const response=await request<{data:{id:string}}>("/governance/subject-requests",{method:"POST",body:JSON.stringify(input)});return response.data;},
+  async previewSubjectRequest(id:string){const response=await request<{data:unknown}>(`/governance/subject-requests/${id}/preview`,{method:"POST"});return response.data;},
+  async approveSubjectRequest(id:string){const response=await request<{data:unknown}>(`/governance/subject-requests/${id}/approve`,{method:"POST",body:JSON.stringify({confirm:true})});return response.data;},
+  async accessSubjectExport(id:string,password:string){const response=await request<{data:{url:string;expiresInSeconds:number}}>(`/governance/subject-requests/${id}/access`,{method:"POST",body:JSON.stringify({password})});return response.data;},
+  async requestWorkspaceDeletion(password:string,reason:string){const response=await request<{data:unknown}>("/governance/workspace-deletion",{method:"POST",body:JSON.stringify({password,reason,confirm:"EXCLUIR WORKSPACE"})});return response.data;},
+  async cancelWorkspaceDeletion(){const response=await request<{data:unknown}>("/governance/workspace-deletion",{method:"DELETE"});return response.data;},
   async platformSession() {
     const response = await request<{ data: PlatformIdentity }>("/platform/session");
     return response.data;
@@ -473,4 +485,5 @@ export const api = {
     );
     return response.data;
   },
+  async gaReadiness(releaseKey:string){const response=await request<{data:GaReadiness}>(`/platform/ga/releases/${encodeURIComponent(releaseKey)}/readiness`);return response.data;},
 };

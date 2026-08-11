@@ -18,6 +18,8 @@
     "build:web": "vite build --config web/vite.config.ts",
     "start": "node dist/src/server.js",
     "spec:check": "node scripts/validate-specs.mjs",
+    "security:scan": "node scripts/security-scan.mjs",
+    "load:smoke": "node scripts/load-smoke.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest"

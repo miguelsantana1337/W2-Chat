@@ -14,6 +14,8 @@ export const PERMISSION_MATRIX = {
   "domain.define": ["owner", "admin", "builder"],
   "contacts.manage": ["owner", "admin", "builder", "operator"],
   "campaigns.manage": ["owner", "admin"],
+  "governance.read": ["owner", "admin", "operator"],
+  "governance.manage": ["owner", "admin"],
 } as const satisfies Record<string, readonly WorkspaceRole[]>;
 
 export type WorkspacePermission = keyof typeof PERMISSION_MATRIX;
