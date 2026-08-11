@@ -1,0 +1,182 @@
+import { AppError } from "../lib/app-error.js";
+import type { GenericDomainRepository } from "../repositories/generic-domain.repository.js";
+import type { CommunicationStatus, CustomFieldType } from "../types/generic-domain.js";
+
+export function validateDomainFieldValue(
+  type: CustomFieldType,
+  value: unknown,
+  validation: Record<string, unknown> = {},
+) {
+  if (type === "number") {
+    return typeof value === "number" && Number.isFinite(value)
+      && (typeof validation.min !== "number" || value >= validation.min)
+      && (typeof validation.max !== "number" || value <= validation.max);
+  }
+  if (type === "boolean") return typeof value === "boolean";
+  if (typeof value !== "string") return false;
+  if (type === "text") {
+    return (typeof validation.minLength !== "number" || value.length >= validation.minLength)
+      && (typeof validation.maxLength !== "number" || value.length <= validation.maxLength);
+  }
+  if (type === "date") {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }
+  if (type === "datetime") return !Number.isNaN(new Date(value).getTime());
+  if (type === "phone") {
+    return /^\+[1-9]\d{7,14}$/.test(value)
+      || (validation.allowLegacy === true && value.trim().length > 0);
+  }
+  if (type === "email") return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  if (type === "url") {
+    try {
+      return ["http:", "https:"].includes(new URL(value).protocol);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+export class GenericDomainService {
+  constructor(private readonly repository: GenericDomainRepository) {}
+
+  resolveInboundIdentity(input: {
+    workspaceId: string;
+    externalAccountId: string;
+    externalContactId: string;
+    username?: string;
+    source: "comment" | "message" | "private_reply";
+  }) {
+    return this.repository.resolveIdentity({
+      ...input,
+      profileSnapshot: input.username ? { username: input.username } : {},
+    });
+  }
+
+  async ensureCanSend(workspaceId: string, contactId?: string | null) {
+    if (!contactId) return;
+    const decision = await this.repository.communicationDecision(workspaceId, contactId);
+    if (!decision.allowed) {
+      throw new AppError(
+        "Envio bloqueado pela preferência do contato.",
+        409,
+        "COMMUNICATION_BLOCKED",
+        { decisionCode: decision.code },
+      );
+    }
+  }
+
+  async setContactField(input: {
+    workspaceId: string;
+    contactId: string;
+    definitionId: string;
+    value: unknown;
+    actorUserId: string;
+  }) {
+    const definition = await this.repository.getFieldDefinition(input.workspaceId, input.definitionId);
+    if (!validateDomainFieldValue(definition.type, input.value, definition.validation)) {
+      throw new AppError("Valor incompatível com o tipo do campo.", 400, "FIELD_VALUE_INVALID");
+    }
+    return this.repository.setContactField({
+      ...input,
+      sourceType: "manual",
+    });
+  }
+
+  createFieldDefinition(input: {
+    workspaceId: string;
+    key: string;
+    label: string;
+    type: CustomFieldType;
+    validation: Record<string, unknown>;
+    isSensitive: boolean;
+    actorUserId: string;
+  }) {
+    return this.repository.createFieldDefinition(input);
+  }
+
+  updateFieldDefinition(input: {
+    workspaceId: string;
+    definitionId: string;
+    label?: string;
+    isArchived?: boolean;
+  }) {
+    return this.repository.updateFieldDefinition(input);
+  }
+
+  linkLegacyLead(workspaceId: string, leadId: string, contactId: string) {
+    return this.repository.linkLegacyLead(workspaceId, leadId, contactId);
+  }
+
+  summary(workspaceId: string) {
+    return this.repository.summary(workspaceId);
+  }
+
+  listContacts(workspaceId: string, limit?: number) {
+    return this.repository.listContacts(workspaceId, limit);
+  }
+
+  createTag(input: {
+    workspaceId: string;
+    name: string;
+    color: string;
+    actorUserId: string;
+  }) {
+    return this.repository.createTag(input);
+  }
+
+  applyTag(input: {
+    workspaceId: string;
+    contactId: string;
+    tagId: string;
+    actorId: string;
+  }) {
+    return this.repository.applyTag({ ...input, actorType: "user" });
+  }
+
+  archiveTag(workspaceId: string, tagId: string) {
+    return this.repository.archiveTag(workspaceId, tagId);
+  }
+
+  createFlow(input: Parameters<GenericDomainRepository["createFlow"]>[0]) {
+    return this.repository.createFlow(input);
+  }
+
+  updateFlow(input: Parameters<GenericDomainRepository["updateFlow"]>[0]) {
+    return this.repository.updateFlow(input);
+  }
+
+  publishFlow(input: Parameters<GenericDomainRepository["publishFlow"]>[0]) {
+    return this.repository.publishFlow(input);
+  }
+
+  setCommunicationStatus(input: {
+    workspaceId: string;
+    contactId: string;
+    status: CommunicationStatus;
+    source: string;
+    reason?: string;
+    actorUserId: string;
+    evidenceRef?: string;
+  }) {
+    return this.repository.setCommunicationStatus(input);
+  }
+
+  createCampaign(input: Parameters<GenericDomainRepository["createCampaign"]>[0]) {
+    return this.repository.createCampaign(input);
+  }
+
+  updateCampaignStatus(workspaceId: string, campaignId: string, status: string) {
+    return this.repository.updateCampaignStatus(workspaceId, campaignId, status);
+  }
+
+  createTrigger(input: Parameters<GenericDomainRepository["createTrigger"]>[0]) {
+    return this.repository.createTrigger(input);
+  }
+
+  enrollContact(workspaceId: string, campaignId: string, contactId: string, sourceEventId?: string) {
+    return this.repository.enrollContact(workspaceId, campaignId, contactId, sourceEventId);
+  }
+}

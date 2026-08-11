@@ -10,6 +10,8 @@ import { LeadRepository } from "../repositories/lead.repository.js";
 import type { WebhookEventRecord } from "../types/domain.js";
 import type { MetaCommentValue, MetaMessagingEvent } from "../types/meta.js";
 import { SettingsService } from "./settings.service.js";
+import type { GenericDomainService } from "./generic-domain.service.js";
+import { featureFlags } from "../config/runtime-feature-flags.js";
 
 interface StoredCommentPayload {
   accountId?: string;
@@ -25,9 +27,17 @@ export class ConversationService {
   constructor(
     private readonly leads: LeadRepository,
     private readonly settings: SettingsService,
+    private readonly domain?: GenericDomainService,
   ) {}
 
   async process(event: WebhookEventRecord) {
+    if (!featureFlags.isEnabled("legacyGiveawayRuntime", event.workspace_id)) {
+      logger.info(
+        { workspaceId: event.workspace_id, eventType: event.event_type },
+        "Runtime legado desabilitado por feature flag",
+      );
+      return;
+    }
     if (event.event_type === "comment") {
       await this.processComment(
         event.workspace_id,
@@ -68,6 +78,16 @@ export class ConversationService {
     ) {
       return;
     }
+
+    const contact = comment.from?.id && this.domain
+      ? await this.domain.resolveInboundIdentity({
+          workspaceId,
+          externalAccountId: accountId,
+          externalContactId: comment.from.id,
+          username: comment.from.username,
+          source: "comment",
+        })
+      : null;
 
     const trigger = await this.leads.createCommentTrigger({
       workspaceId,
@@ -113,6 +133,7 @@ export class ConversationService {
         mediaId: comment.media?.id,
         keyword: settings.giveawayKeyword,
       });
+      if (contact) await this.domain?.linkLegacyLead(workspaceId, lead.id, contact.id);
 
       await this.leads.markCommentSent(workspaceId, trigger.id, recipientId, messageId);
       await this.leads.logOutboundMessage({
@@ -129,6 +150,7 @@ export class ConversationService {
     await this.leads.queuePrivateReply({
       workspaceId,
       triggerId: trigger.id,
+      contactId: contact?.id,
       igAccountId: accountId,
       commentId,
       body: initialMessage,
@@ -159,6 +181,15 @@ export class ConversationService {
       return;
     }
 
+    const contact = this.domain
+      ? await this.domain.resolveInboundIdentity({
+          workspaceId,
+          externalAccountId: accountId,
+          externalContactId: senderId,
+          source: "message",
+        })
+      : null;
+
     const user = await this.leads.upsertInstagramUser({
       workspaceId,
       igAccountId: accountId,
@@ -175,6 +206,7 @@ export class ConversationService {
       );
       return;
     }
+    if (contact) await this.domain?.linkLegacyLead(workspaceId, lead.id, contact.id);
 
     const providerMessageId = message.mid ?? `missing-mid-${event?.timestamp ?? Date.now()}`;
     const images = (message.attachments ?? [])

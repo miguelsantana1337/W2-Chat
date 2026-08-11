@@ -7,10 +7,18 @@ import {
   Settings2,
   Trophy,
   UsersRound,
+  Workflow,
+  Database,
 } from "lucide-react";
 import { api } from "../api";
 import { handleApiError } from "../App";
-import type { AdminSettings, DashboardStats, Lead, MetaChannelConnection } from "../types";
+import type {
+  AdminSettings,
+  DashboardStats,
+  GenericDomainSummary,
+  Lead,
+  MetaChannelConnection,
+} from "../types";
 import { EmptyState, PageLoader, SetupItem, StatusBadge, formatDate } from "./ui";
 
 interface Props {
@@ -23,15 +31,23 @@ export function OverviewPage({ navigate, notify, onUnauthorized }: Props) {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [settings, setSettings] = useState<AdminSettings | null>(null);
   const [channel, setChannel] = useState<MetaChannelConnection | null>(null);
+  const [domain, setDomain] = useState<GenericDomainSummary | null>(null);
   const [recent, setRecent] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    Promise.all([api.stats(), api.settings(), api.metaConnection(), api.leads({ limit: 5 })])
-      .then(([statsData, settingsData, channelData, leadsData]) => {
+    Promise.all([
+      api.stats(),
+      api.settings(),
+      api.metaConnection(),
+      api.domainSummary(),
+      api.leads({ limit: 5 }),
+    ])
+      .then(([statsData, settingsData, channelData, domainData, leadsData]) => {
         setStats(statsData);
         setSettings(settingsData);
         setChannel(channelData);
+        setDomain(domainData);
         setRecent(leadsData.data);
       })
       .catch((error) => notify(handleApiError(error, onUnauthorized), "error"))
@@ -147,6 +163,35 @@ export function OverviewPage({ navigate, notify, onUnauthorized }: Props) {
           </button>
         </aside>
       </section>
+
+      {domain?.legacyFlow ? (
+        <section className="panel domain-readiness" aria-labelledby="domain-readiness-title">
+          <div className="domain-readiness__heading">
+            <span className="setup-panel__icon"><Workflow size={20} /></span>
+            <div>
+              <span className="eyebrow">Migração segura</span>
+              <h2 id="domain-readiness-title">Domínio genérico em paralelo</h2>
+              <p>O sorteio legado continua operando enquanto a nova representação é validada.</p>
+            </div>
+            <span className="connection-pill connection-pill--ready"><span className="live-dot" /> reconciliado</span>
+          </div>
+          <div className="domain-readiness__metrics">
+            <span><strong>{domain.contacts}</strong> contatos</span>
+            <span><strong>{domain.identities}</strong> identidades</span>
+            <span><strong>{domain.migratedEnrollments}</strong> participações</span>
+            <span><strong>v{domain.legacyFlow.publishedVersion?.versionNumber ?? "—"}</strong> versão imutável</span>
+          </div>
+          <div className="domain-readiness__detail">
+            <Database size={17} />
+            <span>
+              <strong>{domain.legacyFlow.name}</strong>
+              <small>
+                Campanha: {domain.legacyCampaign?.status ?? "indisponível"} · hash {domain.legacyFlow.publishedVersion?.contentHash.slice(0, 10) ?? "—"}
+              </small>
+            </span>
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

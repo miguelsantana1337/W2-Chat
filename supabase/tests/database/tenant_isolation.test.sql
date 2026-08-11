@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(16);
+select plan(21);
 
 select has_column('public', 'leads', 'workspace_id', 'leads: ownership column exists');
 select col_not_null('public', 'leads', 'workspace_id', 'leads: ownership is mandatory');
@@ -61,6 +61,23 @@ insert into lead_media (
 ) values
   ('a3000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000001', 'media-a', 'image', 'a0000000-0000-4000-8000-000000000001/lead/media-a.jpg', 'captured'),
   ('b3000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000002', 'b2000000-0000-4000-8000-000000000002', 'media-b', 'image', 'b0000000-0000-4000-8000-000000000002/lead/media-b.jpg', 'captured');
+
+select lives_ok(
+  $$select run_legacy_domain_backfill()$$,
+  'generic-domain/backfill: first run succeeds'
+);
+
+select lives_ok(
+  $$select run_legacy_domain_backfill()$$,
+  'generic-domain/backfill: second run is idempotent'
+);
+
+select throws_ok(
+  $$update flow_versions set graph = '{}'::jsonb where workspace_id = 'a0000000-0000-4000-8000-000000000001'$$,
+  '42501',
+  'IMMUTABLE_DOMAIN_ROW',
+  'flow_versions/update: published snapshots are immutable'
+);
 
 insert into storage.objects (bucket_id, name)
 values
@@ -136,6 +153,17 @@ select throws_ok(
   '42501',
   'permission denied for table unrouted_webhook_events',
   'unrouted_webhook_events/select/owner: global routing diagnostics are backend-only'
+);
+
+select results_eq(
+  $$select id from contacts order by id$$,
+  array['a1000000-0000-4000-8000-000000000001'::uuid],
+  'contacts/select/owner: migrated contact is isolated to workspace A'
+);
+
+select is_empty(
+  $$select id from contacts where workspace_id = 'b0000000-0000-4000-8000-000000000002'$$,
+  'contacts/select/owner: migrated contact from workspace B is invisible'
 );
 
 reset role;

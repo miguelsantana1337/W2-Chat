@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { FeatureFlagService } from "../src/config/feature-flags.js";
 
 describe("FeatureFlagService", () => {
-  it("mantém todas as flags desabilitadas por padrão", () => {
+  it("mantém features novas desligadas e preserva o runtime legado por padrão", () => {
     const flags = new FeatureFlagService();
 
     expect(flags.diagnostics()).toEqual([
@@ -11,6 +11,7 @@ describe("FeatureFlagService", () => {
       { name: "metaOAuth", globallyEnabled: false, pilotWorkspaceCount: 0 },
       { name: "flowRuntime", globallyEnabled: false, pilotWorkspaceCount: 0 },
       { name: "flowBuilder", globallyEnabled: false, pilotWorkspaceCount: 0 },
+      { name: "legacyGiveawayRuntime", globallyEnabled: true, pilotWorkspaceCount: 0 },
     ]);
   });
 

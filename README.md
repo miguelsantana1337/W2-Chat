@@ -91,6 +91,13 @@ A migração cria:
 - console W2 com autorização separada e acesso de suporte temporário/auditado.
 - conexão OAuth guiada com conta Instagram única por workspace, credencial criptografada,
   histórico de rotação e diagnóstico de webhooks sem rota.
+- contatos/identidades genéricos, campos e tags reutilizáveis, drafts com
+  optimistic concurrency, versões imutáveis, campanhas e enrollments.
+
+Para uma base com dados legados, valide a migration `010` pelo
+[runbook do domínio genérico](./docs/operations/generic-domain-backfill.md). O
+[contrato arquitetural](./docs/architecture/generic-domain.md) explica identidade,
+versionamento, reentrada e convivência temporária com o sorteio antigo.
 
 Em **Project Settings > API**, copie a URL do projeto e a chave `service_role`. Nunca use essa chave no frontend.
 
@@ -152,6 +159,8 @@ O servidor expõe:
 - `POST /webhooks/meta` — eventos da Meta
 - `GET/POST/DELETE /auth/*` — identidade, sessão, workspaces e membros
 - `GET/POST/DELETE /channels/instagram/*` — OAuth, seleção, saúde e desconexão do canal
+- `GET/POST/PUT/PATCH/DELETE /domain/*` — contatos, campos, tags, fluxos,
+  campanhas, enrollments e política de comunicação
 - `GET /internal/leads`
 - `PATCH /internal/leads/:id/status`
 - `GET/PUT /internal/settings`

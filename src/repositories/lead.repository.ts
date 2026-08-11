@@ -230,6 +230,7 @@ export class LeadRepository {
     workspaceId: string;
     triggerId: string;
     leadId?: string;
+    contactId?: string;
     igAccountId: string;
     commentId: string;
     body: string;
@@ -238,6 +239,7 @@ export class LeadRepository {
       p_workspace_id: input.workspaceId,
       p_trigger_id: input.triggerId,
       p_lead_id: input.leadId ?? null,
+      p_contact_id: input.contactId ?? null,
       p_ig_account_id: input.igAccountId,
       p_comment_id: input.commentId,
       p_body: input.body,

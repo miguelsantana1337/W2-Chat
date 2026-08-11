@@ -21,6 +21,8 @@ import { AuthService } from "./services/auth.service.js";
 import { PlatformRepository } from "./repositories/platform.repository.js";
 import { ChannelRepository } from "./repositories/channel.repository.js";
 import { MetaChannelService } from "./services/meta-channel.service.js";
+import { GenericDomainRepository } from "./repositories/generic-domain.repository.js";
+import { GenericDomainService } from "./services/generic-domain.service.js";
 
 const leads = new LeadRepository(supabase);
 const events = new WebhookRepository(supabase);
@@ -31,13 +33,15 @@ const identities = new IdentityRepository(supabase);
 const auth = new AuthService(identities, supabase);
 const platform = new PlatformRepository(supabase);
 const channels = new ChannelRepository(supabase);
+const genericDomainRepository = new GenericDomainRepository(supabase);
+const domain = new GenericDomainService(genericDomainRepository);
 const settingsRepository = new SettingsRepository(supabase);
 const settings = new SettingsService(settingsRepository);
 const metaChannels = new MetaChannelService(channels, identities);
 const meta = new MetaClient(metaChannels);
-const conversations = new ConversationService(leads, settings);
+const conversations = new ConversationService(leads, settings, domain);
 const worker = new WebhookWorker(events, conversations);
-const outbox = new OutboundDispatcher(outboxRepository, meta);
+const outbox = new OutboundDispatcher(outboxRepository, meta, domain);
 const mediaWorker = new MediaCaptureWorker(media);
 const app = createApp({
   leads,
@@ -52,6 +56,7 @@ const app = createApp({
   platform,
   settings,
   metaChannels,
+  domain,
   meta,
 });
 

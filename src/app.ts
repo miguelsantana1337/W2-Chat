@@ -30,6 +30,8 @@ import { platformRouter } from "./routes/platform.routes.js";
 import { channelRouter } from "./routes/channel.routes.js";
 import { channelOAuthCallbackRouter } from "./routes/channel-oauth-callback.routes.js";
 import type { MetaChannelService } from "./services/meta-channel.service.js";
+import type { GenericDomainService } from "./services/generic-domain.service.js";
+import { genericDomainRouter } from "./routes/generic-domain.routes.js";
 
 export interface AppDependencies {
   leads: LeadRepository;
@@ -37,6 +39,7 @@ export interface AppDependencies {
   worker: WebhookWorker;
   settings: SettingsService;
   metaChannels: MetaChannelService;
+  domain: GenericDomainService;
   meta: MetaClient;
   outbox: OutboundDispatcher;
   mediaWorker: MediaCaptureWorker;
@@ -113,6 +116,13 @@ export function createApp(dependencies: AppDependencies) {
     channelRouter(dependencies.metaChannels),
   );
   app.use(
+    "/domain",
+    requireSameOrigin,
+    requireUserSession(dependencies.auth),
+    requireWorkspaceContext(dependencies.identities),
+    genericDomainRouter(dependencies.domain),
+  );
+  app.use(
     "/platform",
     requireSameOrigin,
     requireUserSession(dependencies.auth),
@@ -137,7 +147,7 @@ export function createApp(dependencies: AppDependencies) {
   const webIndex = resolve(webDirectory, "index.html");
   if (existsSync(webIndex)) {
     app.use(express.static(webDirectory, { index: false, maxAge: "1h" }));
-    app.get(/^(?!\/(?:health|webhooks|internal|auth|platform|channels)(?:\/|$)).*/, (_req, res) => {
+    app.get(/^(?!\/(?:health|webhooks|internal|auth|platform|channels|domain)(?:\/|$)).*/, (_req, res) => {
       res.sendFile(webIndex);
     });
   }

@@ -77,6 +77,7 @@ export type OutboundCommandType = "private_reply" | "text";
 export interface OutboundCommandRecord {
   id: string;
   workspace_id: string;
+  contact_id: string | null;
   logical_message_key: string;
   command_type: OutboundCommandType;
   ig_account_id: string;

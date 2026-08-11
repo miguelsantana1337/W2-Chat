@@ -5,6 +5,7 @@ export const FEATURE_FLAG_NAMES = [
   "metaOAuth",
   "flowRuntime",
   "flowBuilder",
+  "legacyGiveawayRuntime",
 ] as const;
 
 export type FeatureFlagName = (typeof FEATURE_FLAG_NAMES)[number];
@@ -22,6 +23,7 @@ const featureFlagsSchema = z
     metaOAuth: flagSchema.optional(),
     flowRuntime: flagSchema.optional(),
     flowBuilder: flagSchema.optional(),
+    legacyGiveawayRuntime: flagSchema.optional(),
   })
   .strict();
 
@@ -32,8 +34,8 @@ interface FeatureFlagDefinition {
 
 type FeatureFlagConfig = Record<FeatureFlagName, FeatureFlagDefinition>;
 
-const disabledFlag = (): FeatureFlagDefinition => ({
-  globallyEnabled: false,
+const defaultFlag = (name: FeatureFlagName): FeatureFlagDefinition => ({
+  globallyEnabled: name === "legacyGiveawayRuntime",
   workspaceIds: new Set(),
 });
 
@@ -60,7 +62,7 @@ export class FeatureFlagService {
                 globallyEnabled: value.globallyEnabled,
                 workspaceIds: new Set(value.workspaceIds),
               }
-            : disabledFlag(),
+            : defaultFlag(name),
         ];
       }),
     ) as FeatureFlagConfig;

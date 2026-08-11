@@ -195,6 +195,37 @@ export interface MetaAccountCandidate {
   permissions: string[];
 }
 
+export interface GenericDomainSummary {
+  contacts: number;
+  identities: number;
+  fieldDefinitions: number;
+  migratedEnrollments: number;
+  legacyFlow: null | {
+    id: string;
+    name: string;
+    status: string;
+    draftRevision: number;
+    publishedVersion: null | {
+      id: string;
+      versionNumber: number;
+      contentHash: string;
+      publishedAt: string;
+    };
+  };
+  legacyCampaign: null | {
+    id: string;
+    name: string;
+    status: string;
+    reentryPolicy: Record<string, unknown>;
+  };
+  reconciliation: null | {
+    identities: { legacy: number; mapped: number };
+    leads: { legacy: number; mapped: number };
+    fieldValues: { expected: number; migrated: number };
+    verifiedAt: string;
+  };
+}
+
 export interface AdminSettings {
   workspaceName: string;
   publicBaseUrl?: string;

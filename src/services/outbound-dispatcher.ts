@@ -4,6 +4,7 @@ import { logger } from "../lib/logger.js";
 import type { OutboxFailureKind, OutboxRepository } from "../repositories/outbox.repository.js";
 import type { OutboundCommandRecord } from "../types/domain.js";
 import type { MetaClient } from "./meta-client.js";
+import type { GenericDomainService } from "./generic-domain.service.js";
 
 interface OutboxStore extends Pick<
   OutboxRepository,
@@ -32,6 +33,7 @@ export class OutboundDispatcher {
   constructor(
     private readonly commands: OutboxStore,
     private readonly provider: MessageProvider,
+    private readonly domain?: GenericDomainService,
   ) {}
 
   start() {
@@ -75,6 +77,7 @@ export class OutboundDispatcher {
 
   private async dispatch(command: OutboundCommandRecord) {
     try {
+      await this.domain?.ensureCanSend(command.workspace_id, command.contact_id);
       const delivery = command.command_type === "private_reply"
         ? await this.provider.sendPrivateReply(
             command.workspace_id,

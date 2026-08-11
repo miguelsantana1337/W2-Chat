@@ -183,6 +183,17 @@ img { max-width: 100%; }
 .setup-panel__score { font-family: "Newsreader Variable", Georgia, serif; font-size: 22px; font-weight: 650; }
 .setup-panel h2 { margin: 8px 0 8px; font-family: "Newsreader Variable", Georgia, serif; font-size: 25px; font-weight: 570; letter-spacing: -.03em; }
 .setup-panel > p { margin: 0; color: #63736b; font-size: 10px; line-height: 1.55; }
+.domain-readiness { display: flex; flex-direction: column; gap: 18px; margin-top: 14px; padding: 21px; }
+.domain-readiness__heading { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 13px; }
+.domain-readiness__heading h2 { margin: 3px 0; font-family: "Newsreader Variable", Georgia, serif; font-size: 23px; }
+.domain-readiness__heading p { margin: 0; color: var(--muted); font-size: 9px; }
+.domain-readiness__metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.domain-readiness__metrics span { display: flex; flex-direction: column; padding: 13px; border-radius: 10px; background: var(--surface-2); color: var(--muted); font-size: 8px; }
+.domain-readiness__metrics strong { margin-bottom: 3px; color: var(--forest); font-family: "Newsreader Variable", Georgia, serif; font-size: 21px; }
+.domain-readiness__detail { display: flex; align-items: center; gap: 10px; color: var(--green); }
+.domain-readiness__detail > span { display: flex; flex-direction: column; }
+.domain-readiness__detail strong { color: var(--ink); font-size: 9px; }
+.domain-readiness__detail small { margin-top: 2px; color: var(--muted); font-family: ui-monospace, monospace; font-size: 8px; }
 .setup-list { display: flex; flex-direction: column; gap: 9px; margin: 23px 0; }
 .setup-item { display: flex; align-items: center; gap: 9px; color: #7d8983; font-size: 10px; font-weight: 650; }
 .setup-item__check { display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid #b9c9b2; border-radius: 50%; }
@@ -469,6 +480,9 @@ img { max-width: 100%; }
   .page-header h1 { font-size: 40px; }
   .overview-grid { grid-template-columns: 1fr; }
   .setup-panel { order: -1; }
+  .domain-readiness__heading { grid-template-columns: auto minmax(0, 1fr); }
+  .domain-readiness__heading > .connection-pill { grid-column: 1 / -1; justify-self: start; }
+  .domain-readiness__metrics { grid-template-columns: repeat(2, 1fr); }
   .leads-table-wrap { display: none; }
   .lead-cards { display: flex; flex-direction: column; padding: 5px 8px; }
   .operation-health-grid { grid-template-columns: 1fr; }

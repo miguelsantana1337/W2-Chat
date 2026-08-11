@@ -18,6 +18,7 @@ import type {
   MetaChannelConnection,
   MetaAccountCandidate,
   ChannelAccount,
+  GenericDomainSummary,
 } from "./types";
 
 export class ApiError extends Error {
@@ -224,6 +225,10 @@ export const api = {
   },
   async disconnectMeta() {
     return request<void>("/channels/instagram/connection", { method: "DELETE" });
+  },
+  async domainSummary() {
+    const response = await request<{ data: GenericDomainSummary }>("/domain/summary");
+    return response.data;
   },
   async platformSession() {
     const response = await request<{ data: PlatformIdentity }>("/platform/session");
