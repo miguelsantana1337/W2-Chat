@@ -661,6 +661,52 @@ img { max-width: 100%; }
 .quick-manager > footer textarea { grid-column: 1 / -1; min-height: 75px; resize: vertical; }
 .quick-manager > footer .button { grid-column: 1 / -1; }
 
+/* Campaign automation beta */
+.automation-page { position: relative; }
+.notice-card, .beta-banner { display: flex; align-items: center; gap: 12px; padding: 15px 17px; border: 1px solid #b7cebc; border-radius: 12px; background: #eaf5ed; color: var(--forest); }
+.notice-card { align-items: flex-start; flex-wrap: wrap; }
+.notice-card p { width: 100%; margin: 0; color: var(--ink-soft); line-height: 1.6; }
+.beta-banner { margin-bottom: 15px; }
+.beta-banner > span { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
+.beta-banner small { overflow: hidden; color: var(--muted); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.beta-banner em { padding: 5px 8px; border-radius: 999px; background: var(--forest); color: white; font-size: 8px; font-style: normal; font-weight: 800; }
+.automation-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.campaign-create, .trigger-form { display: grid; gap: 8px; }
+.campaign-create { grid-template-columns: minmax(150px, 1fr) 155px auto; }
+.campaign-create input, .campaign-create select, .trigger-form input, .trigger-form select, .trigger-form textarea, .execution-search input { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.trigger-form textarea { min-height: 82px; resize: vertical; }
+.trigger-form > div { display: flex; gap: 7px; }
+.campaign-cards, .trigger-list { display: grid; gap: 7px; margin-top: 12px; }
+.campaign-cards article, .trigger-list article { padding: 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.campaign-cards article > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.campaign-cards header > div, .trigger-list article > div { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.campaign-cards small, .trigger-list small { color: var(--muted); font-size: 8px; }
+.campaign-cards p { color: var(--muted); font-size: 9px; }
+.campaign-cards article > div:last-child { display: flex; flex-wrap: wrap; gap: 5px; }
+.campaign-cards button { display: inline-flex; align-items: center; gap: 4px; padding: 5px 7px; border: 1px solid var(--line); border-radius: 7px; background: white; font-size: 8px; }
+.trigger-preview { margin-top: 10px; padding: 8px; border-radius: 9px; background: #f3f6ee; }
+.trigger-preview p { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 7px; margin: 4px; font-size: 8px; }
+.trigger-preview strong { color: var(--muted); }
+.trigger-list article { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.trigger-list article > span { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 8px; background: var(--forest); color: var(--lime); font-size: 8px; font-weight: 800; }
+.execution-explainer { margin-top: 14px; }
+.execution-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.execution-detail { display: grid; gap: 6px; margin-top: 12px; }
+.execution-detail > header { display: flex; flex-wrap: wrap; gap: 7px; padding: 10px; border-radius: 9px; background: var(--forest); color: white; font-size: 9px; }
+.execution-detail > header strong { color: var(--lime); text-transform: uppercase; }
+.execution-detail > header em { font-style: normal; }
+.execution-detail article { display: grid; grid-template-columns: 27px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.execution-detail article > span { color: var(--green); font-size: 9px; font-weight: 900; }
+.execution-detail article > div { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.execution-detail article small { color: var(--muted); font-size: 8px; }
+.execution-detail code { overflow: hidden; color: var(--ink-soft); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.execution-detail > p { display: flex; align-items: center; gap: 6px; margin: 0; padding: 7px 9px; border-radius: 8px; background: var(--surface-2); font-size: 8px; }
+.dialog-backdrop { position: fixed; z-index: 150; inset: 0; display: grid; place-items: center; padding: 20px; background: rgb(12 35 27 / 48%); backdrop-filter: blur(3px); }
+.dialog-card { width: min(600px, 100%); padding: 22px; border-radius: 16px; background: var(--surface); box-shadow: 0 24px 80px rgb(10 30 23 / 35%); }
+.dialog-card h2 { margin: 0; font-family: "Newsreader Variable", Georgia, serif; font-size: 30px; }
+.dialog-card > p { color: var(--muted); font-size: 10px; line-height: 1.5; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
 @media (max-width: 1100px) {
   .sidebar { width: 210px; }
   .main-content { margin-left: 210px; }
@@ -674,6 +720,7 @@ img { max-width: 100%; }
   .member-invite-form > .button { grid-column: 1 / -1; }
   .crm-toolbar { grid-template-columns: minmax(200px, 1fr) 140px 125px 125px; }
   .crm-toolbar > .button, .crm-toolbar > .icon-button { grid-row: 2; }
+  .automation-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 820px) {
@@ -727,6 +774,7 @@ img { max-width: 100%; }
   .toast { bottom: 88px; }
   .builder-page { top: 61px; bottom: 76px; left: 0; }
   .inbox-page { top: 61px; bottom: 76px; left: 0; }
+  .campaign-create { grid-template-columns: 1fr; }
   .builder-topbar { overflow-x: auto; }
   .builder-topbar .button { min-width: max-content; }
   .builder-layout { grid-template-columns: minmax(360px, 1fr) 280px; }
@@ -792,6 +840,9 @@ img { max-width: 100%; }
   .transcript-panel:has(> .empty-state) { display: none; }
   .transcript-panel > header { overflow-x: auto; }
   .message-bubble { width: 88%; }
+  .trigger-list article { grid-template-columns: 28px minmax(0, 1fr); }
+  .trigger-list article .button { grid-column: 1 / -1; }
+  .execution-search { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {

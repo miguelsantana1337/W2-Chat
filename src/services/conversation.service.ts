@@ -12,6 +12,7 @@ import type { MetaCommentValue, MetaMessagingEvent } from "../types/meta.js";
 import { SettingsService } from "./settings.service.js";
 import type { GenericDomainService } from "./generic-domain.service.js";
 import { featureFlags } from "../config/runtime-feature-flags.js";
+import type { AutomationService } from "./automation.service.js";
 
 interface StoredCommentPayload {
   accountId?: string;
@@ -28,9 +29,11 @@ export class ConversationService {
     private readonly leads: LeadRepository,
     private readonly settings: SettingsService,
     private readonly domain?: GenericDomainService,
+    private readonly automation?: AutomationService,
   ) {}
 
   async process(event: WebhookEventRecord) {
+    if (await this.automation?.tryRoute(event)) return;
     if (!featureFlags.isEnabled("legacyGiveawayRuntime", event.workspace_id)) {
       logger.info(
         { workspaceId: event.workspace_id, eventType: event.event_type },

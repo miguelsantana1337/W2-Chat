@@ -34,6 +34,8 @@ import { CrmService } from "./services/crm.service.js";
 import { ContactDataJobWorker } from "./services/contact-data-job-worker.js";
 import { InboxRepository } from "./repositories/inbox.repository.js";
 import { InboxService } from "./services/inbox.service.js";
+import { AutomationRepository } from "./repositories/automation.repository.js";
+import { AutomationService } from "./services/automation.service.js";
 
 const leads = new LeadRepository(supabase);
 const events = new WebhookRepository(supabase);
@@ -53,6 +55,8 @@ const flowRuntimeRepository = new FlowRuntimeRepository(supabase);
 const integrationCredentials = new IntegrationCredentialRepository(supabase);
 const protectedWebhooks = new ProtectedWebhookService(integrationCredentials);
 const flowEngine = new FlowEngineService(flowRuntimeRepository, protectedWebhooks);
+const automationRepository = new AutomationRepository(supabase);
+const automation = new AutomationService(automationRepository, domain, genericDomainRepository, flowEngine);
 const inboxRepository = new InboxRepository(supabase);
 const inbox = new InboxService(inboxRepository, flowEngine);
 const flowJobs = new FlowJobWorker(flowRuntimeRepository, flowEngine);
@@ -61,7 +65,7 @@ const settingsRepository = new SettingsRepository(supabase);
 const settings = new SettingsService(settingsRepository);
 const metaChannels = new MetaChannelService(channels, identities);
 const meta = new MetaClient(metaChannels);
-const conversations = new ConversationService(leads, settings, domain);
+const conversations = new ConversationService(leads, settings, domain, automation);
 const worker = new WebhookWorker(events, conversations);
 const outbox = new OutboundDispatcher(outboxRepository, meta, domain, channelPolicy);
 const mediaWorker = new MediaCaptureWorker(media);
@@ -85,6 +89,7 @@ const app = createApp({
   crm,
   contactDataJobs,
   inbox,
+  automation,
   meta,
 });
 

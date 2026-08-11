@@ -9,6 +9,11 @@ const grantSchema = z.object({
   reason: z.string().trim().min(10).max(500),
   durationMinutes: z.number().int().min(5).max(480).default(60),
 });
+const betaSchema = z.object({
+  status: z.enum(["enabled", "revoked", "graduated"]), operationalOwnerUserId: z.uuid(),
+  allowedData: z.array(z.string().trim().min(1).max(80)).max(30), supportChannel: z.string().trim().min(3).max(300),
+  onboardingChecklist: z.record(z.string(), z.boolean()),
+});
 
 export function platformRouter(platform: PlatformRepository) {
   const router = Router();
@@ -67,6 +72,19 @@ export function platformRouter(platform: PlatformRepository) {
     }
     },
   );
+
+  router.put("/workspaces/:id/beta", requirePlatformRoles("super_admin"), async (req, res, next) => {
+    try { const input = betaSchema.parse(req.body); const identity = getPlatformIdentity(res); res.json({ data: await platform.configureBeta({
+      ...input, workspaceId: uuidSchema.parse(req.params.id), actorUserId: identity.userId,
+    }) }); } catch (error) { next(error); }
+  });
+
+  router.get("/workspaces/:id/executions/:executionId", requirePlatformRoles("super_admin", "support"), async (req, res, next) => {
+    try { const identity = getPlatformIdentity(res); res.json({ data: await platform.findExecutionByCorrelation({
+      actorUserId: identity.userId, workspaceId: uuidSchema.parse(req.params.id),
+      executionId: uuidSchema.parse(req.params.executionId), grantId: uuidSchema.parse(req.query.grantId),
+    }) }); } catch (error) { next(error); }
+  });
 
   return router;
 }

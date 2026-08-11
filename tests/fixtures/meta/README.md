@@ -10,6 +10,7 @@ Estas fixtures representam somente formas de payload necessárias aos testes. To
 | `message.json` | mensagem de texto recebida |
 | `image.json` | mensagem com anexo de imagem |
 | `echo.json` | eco de mensagem da própria conta |
+| `postback.json` | resposta interativa mapeada para uma opção estável |
 | `duplicate.json` | mesma mensagem entregue duas vezes |
 | `unknown.json` | campo futuro/desconhecido |
 

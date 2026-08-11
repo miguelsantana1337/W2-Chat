@@ -49,6 +49,11 @@ export interface MetaMessagingEvent {
     is_unsupported?: boolean;
     attachments?: MetaAttachment[];
   };
+  postback?: {
+    mid?: string;
+    payload?: string;
+    title?: string;
+  };
   [key: string]: unknown;
 }
 
@@ -56,4 +61,3 @@ export interface MetaSendResponse {
   recipient_id: string;
   message_id: string;
 }
-

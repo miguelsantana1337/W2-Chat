@@ -41,7 +41,9 @@ export class PlatformRepository {
         this.count("leads", workspace.id),
         this.count("webhook_event_jobs", workspace.id, ["dead_letter"], "status"),
       ]);
-      return { ...workspace, health: { members, leads, deadLetters } };
+      const beta = await this.db.from("beta_pilot_workspaces").select("status,operational_owner_user_id,enabled_at,revoked_at")
+        .eq("workspace_id", workspace.id).maybeSingle();
+      return { ...workspace, health: { members, leads, deadLetters }, beta: beta.data ?? null };
     }));
   }
 
@@ -127,6 +129,50 @@ export class PlatformRepository {
       aggregate: { leads, webhookQueued, outboxQueued, mediaQueued },
       grantExpiresAt: grant.expires_at,
     };
+  }
+
+  async configureBeta(input: {
+    actorUserId: string; workspaceId: string; status: "enabled" | "revoked" | "graduated";
+    operationalOwnerUserId: string; allowedData: string[]; supportChannel: string;
+    onboardingChecklist: Record<string, boolean>;
+  }) {
+    const owner = await this.db.from("workspace_memberships").select("user_id").eq("workspace_id", input.workspaceId)
+      .eq("user_id", input.operationalOwnerUserId).eq("status", "active").maybeSingle();
+    if (owner.error || !owner.data) throw new AppError("Owner operacional precisa ser membro ativo.", 400, "BETA_OWNER_INVALID", owner.error);
+    const now = new Date().toISOString();
+    const { data, error } = await this.db.from("beta_pilot_workspaces").upsert({
+      workspace_id: input.workspaceId, status: input.status,
+      operational_owner_user_id: input.operationalOwnerUserId, allowed_data: input.allowedData,
+      support_channel: input.supportChannel, onboarding_checklist: input.onboardingChecklist,
+      enabled_by: input.actorUserId,
+      ...(input.status === "enabled" ? { enabled_at: now, revoked_at: null } : {}),
+      ...(input.status === "revoked" ? { revoked_at: now } : {}),
+    }, { onConflict: "workspace_id" }).select("*").single();
+    if (error) throw new AppError("Falha ao configurar beta", 500, "BETA_CONFIG_ERROR", error);
+    const audit = await this.db.from("audit_logs").insert({ workspace_id: input.workspaceId, actor_user_id: input.actorUserId,
+      actor_type: "platform_admin", action: `beta.${input.status}`, resource_kind: "workspace",
+      resource_id: input.workspaceId, metadata: { allowedData: input.allowedData, checklist: input.onboardingChecklist } });
+    if (audit.error) throw new AppError("Falha ao auditar configuração do beta", 500, "BETA_AUDIT_ERROR", audit.error);
+    return data;
+  }
+
+  async findExecutionByCorrelation(input: { actorUserId: string; workspaceId: string; grantId: string; executionId: string }) {
+    const grant = await this.db.from("support_access_grants").select("id").eq("id", input.grantId)
+      .eq("workspace_id", input.workspaceId).eq("platform_user_id", input.actorUserId)
+      .is("revoked_at", null).gt("expires_at", new Date().toISOString()).maybeSingle();
+    if (grant.error || !grant.data) throw new AppError("Concessão de suporte ausente ou expirada.", 403, "SUPPORT_ACCESS_REQUIRED", grant.error);
+    const execution = await this.db.from("flow_executions")
+      .select("id,status,flow_version_id,campaign_id,trigger_id,current_node_id,wait_reason,wake_at,failure_code,completion_reason,started_at,last_transition_at,completed_at,is_test")
+      .eq("workspace_id", input.workspaceId).eq("id", input.executionId).maybeSingle();
+    if (execution.error || !execution.data) throw new AppError("Execução não encontrada", 404, "FLOW_EXECUTION_NOT_FOUND", execution.error);
+    const events = await this.db.from("execution_events").select("sequence,event_type,node_id,output_summary,error_code,attempt,occurred_at")
+      .eq("workspace_id", input.workspaceId).eq("execution_id", input.executionId).order("sequence");
+    if (events.error) throw new AppError("Falha ao carregar execução", 500, "EXECUTION_DETAIL_ERROR", events.error);
+    const audit = await this.db.from("audit_logs").insert({ workspace_id: input.workspaceId, actor_user_id: input.actorUserId,
+      actor_type: "platform_admin", action: "support.execution.viewed", resource_kind: "flow_execution",
+      resource_id: input.executionId, metadata: { grantId: input.grantId } });
+    if (audit.error) throw new AppError("Falha ao auditar acesso à execução", 500, "SUPPORT_AUDIT_ERROR", audit.error);
+    return { execution: execution.data, events: events.data ?? [] };
   }
 
   private async count(

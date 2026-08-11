@@ -402,10 +402,15 @@ export class FlowRuntime {
       throw new AppError("Estado de pergunta inconsistente.", 500, "FLOW_QUESTION_STATE_INVALID");
     }
     if (node.type === "choice") {
+      const postbackId = typeof input.value === "object" && input.value !== null
+        && (input.value as { type?: unknown }).type === "postback"
+        ? (input.value as { optionId?: unknown }).optionId : undefined;
       const text = typeof input.value === "string" ? input.value : "";
       const normalized = normalizeChoice(text, node.config.normalization);
-      const option = node.config.options.find((candidate) => [candidate.value, candidate.label]
-        .some((value) => normalizeChoice(value, node.config.normalization) === normalized));
+      const option = typeof postbackId === "string"
+        ? node.config.options.find((candidate) => candidate.id === postbackId)
+        : node.config.options.find((candidate) => [candidate.value, candidate.label]
+          .some((value) => normalizeChoice(value, node.config.normalization) === normalized));
       const port = option?.id ?? "unmatched";
       const rendered = option ? null : renderTemplate({
         template: node.config.invalidReply, variables: bundle.variables, missing: "empty",

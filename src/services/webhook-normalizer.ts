@@ -37,13 +37,15 @@ export function normalizeMetaWebhook(
     const accountId = entry.id;
 
     for (const messaging of entry.messaging ?? []) {
-      const messageId = messaging.message?.mid;
+      const messageId = messaging.message?.mid ?? messaging.postback?.mid;
       const rawIdentity = {
         object: body.object ?? "instagram",
         accountId,
         messaging,
       };
-      const providerEventId = messageId ? `message:${messageId}` : `messaging:${hash(rawIdentity)}`;
+      const providerEventId = messageId
+        ? `${messaging.postback ? "postback" : "message"}:${messageId}`
+        : `messaging:${hash(rawIdentity)}`;
       const occurredAt = timestampToIso(messaging.timestamp ?? entry.time, receivedAt);
       const senderId = messaging.sender?.id;
       const recipientId = messaging.recipient?.id;
@@ -55,7 +57,7 @@ export function normalizeMetaWebhook(
       };
       events.push({
         providerEventId,
-        eventType: messaging.message ? "message" : "messaging_other",
+        eventType: messaging.postback ? "postback" : messaging.message ? "message" : "messaging_other",
         igAccountId: accountId,
         conversationKey: conversationKey(accountId, contactId, providerEventId),
         occurredAt: occurredAt.value,

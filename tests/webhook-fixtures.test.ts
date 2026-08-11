@@ -19,6 +19,7 @@ describe("fixtures contratuais da Meta", () => {
     ["message", "message:message_fixture_001", "message"],
     ["image", "message:message_fixture_image_001", "message"],
     ["echo", "message:message_fixture_echo_001", "message"],
+    ["postback", "postback:postback_fixture_001", "postback"],
     ["unknown", expect.stringMatching(/^future_fixture_event:/), "future_fixture_event"],
   ])("normaliza %s com contrato versionado", (name, eventId, eventType) => {
     const events = normalizeMetaWebhook(fixture(name));
@@ -83,7 +84,7 @@ describe("fixtures contratuais da Meta", () => {
   });
 
   it("não contém marcadores comuns de credencial ou dado real", () => {
-    const serialized = ["comment", "message", "image", "echo", "duplicate", "unknown"]
+    const serialized = ["comment", "message", "image", "echo", "postback", "duplicate", "unknown"]
       .map((name) => JSON.stringify(fixture(name)))
       .join("\n");
 

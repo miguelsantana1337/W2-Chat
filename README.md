@@ -167,6 +167,8 @@ O servidor expõe:
   jobs privados de importação/exportação
 - `GET/POST/PATCH /inbox/*` — conversas, transcript, atribuição, notas, respostas
   humanas e retomada de automação
+- `GET/POST/PATCH /automation/*` — triggers, campanhas versionadas, preview,
+  capacidades, detalhe de execução e feedback do beta
 - `POST/GET /domain/executions/*` — harness controlado, retomada e ledger de
   execuções do motor
 - `GET/PUT /domain/credentials` — metadados e rotação de headers secretos para
@@ -191,6 +193,10 @@ O painel contém:
   exportação CSV assíncrona;
 - **Inbox:** conversas priorizadas, transcript, atribuição, notas internas,
   resposta humana com policy/outbox e controle da automação;
+- **Campanhas:** triggers de comentário/DM/postback, preview determinístico,
+  lifecycle versionado, reentrada e explicação de execução para pilotos com
+  `betaProgram`; consulte [automações](./docs/product/automation-campaigns.md) e
+  [programa beta](./docs/operations/beta-program.md);
 - **Operações:** saúde das filas, dead letters e replay auditado;
 - **Equipe:** memberships, papéis e convites de uso único;
 - **Configuração > Integração Meta:** conexão guiada, seleção da conta profissional, saúde, reconexão e desconexão, sem campos de token ou App Secret;

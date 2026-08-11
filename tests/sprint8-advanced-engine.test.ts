@@ -130,6 +130,25 @@ describe("choice e condition", () => {
     expect(store.execution.status).toBe("completed");
   });
 
+  it("mapeia postback canônico pelo id imutável da opção", async () => {
+    const graph = graphWith({
+      id: "choice", type: "choice", name: "Escolha", position: { x: 200, y: 0 },
+      config: {
+        message: "Escolha", invalidReply: "Opção inválida",
+        options: [{ id: "yes", label: "Sim", value: "sim" }, { id: "no", label: "Não", value: "nao" }],
+        normalization: { caseInsensitive: true, accentInsensitive: true },
+      },
+    }, ["yes", "no", "unmatched"]);
+    const store = new Store(graph);
+    const runtime = new FlowRuntime(store);
+    await runtime.start(start);
+    const sourceEventId = "10000000-0000-4000-8000-000000000009";
+    await runtime.acceptInput({ executionId: "execution-a", sourceEventId, value: { type: "postback", optionId: "yes" } });
+    expect(store.ledger.find((item) => item.eventType === "choice_matched")?.outputSummary)
+      .toEqual({ port: "yes", optionId: "yes" });
+    expect(store.ledger.find((item) => item.eventType === "choice_matched")?.idempotencyKey).toContain(sourceEventId);
+  });
+
   it("segue unmatched com mensagem idempotente", async () => {
     const graph = graphWith({
       id: "choice", type: "choice", name: "Escolha", position: { x: 200, y: 0 },

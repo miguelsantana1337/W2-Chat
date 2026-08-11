@@ -367,6 +367,22 @@ export interface InboxTranscriptItem {
 export interface QuickReply {
   id: string; name: string; shortcut: string; body: string; sort_order: number; archived_at: string | null;
 }
+export interface AutomationTrigger {
+  id: string; campaign_id: string | null; flow_id: string; channel_account_id: string;
+  type: "comment_keyword" | "dm_keyword" | "dm_catch_all" | "postback";
+  config: Record<string, unknown>; priority: number; is_active: boolean; current_version_id: string | null;
+  trigger_versions?: { id: string; version_number: number; flow_version_id: string; published_at: string } | null;
+}
+export interface AutomationCampaign {
+  id: string; name: string; status: "draft" | "scheduled" | "active" | "paused" | "completed" | "archived";
+  starts_at: string | null; ends_at: string | null; reentry_policy: Record<string, unknown>; current_version_id: string | null;
+  campaign_versions?: { id: string; version_number: number; content_hash: string; published_at: string } | null;
+}
+export interface ExecutionDetail {
+  execution: Record<string, unknown> & { id: string; status: string; current_node_id: string; wait_reason?: string | null; wake_at?: string | null; failure_code?: string | null };
+  events: Array<{ id: string; sequence: number; event_type: string; node_id: string | null; output_summary: Record<string, unknown>; error_code: string | null; occurred_at: string }>;
+  jobs: Array<Record<string, unknown>>; outbox: Array<Record<string, unknown>>; routingDecision: Record<string, unknown> | null;
+}
 
 export interface FlowValidationIssue {
   severity: "error" | "warning";

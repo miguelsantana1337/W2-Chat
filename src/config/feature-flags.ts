@@ -5,6 +5,7 @@ export const FEATURE_FLAG_NAMES = [
   "metaOAuth",
   "flowRuntime",
   "flowBuilder",
+  "betaProgram",
   "legacyGiveawayRuntime",
 ] as const;
 
@@ -23,6 +24,7 @@ const featureFlagsSchema = z
     metaOAuth: flagSchema.optional(),
     flowRuntime: flagSchema.optional(),
     flowBuilder: flagSchema.optional(),
+    betaProgram: flagSchema.optional(),
     legacyGiveawayRuntime: flagSchema.optional(),
   })
   .strict();

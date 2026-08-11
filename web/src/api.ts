@@ -36,6 +36,9 @@ import type {
   InboxConversation,
   InboxTranscriptItem,
   QuickReply,
+  AutomationTrigger,
+  AutomationCampaign,
+  ExecutionDetail,
 } from "./types";
 
 export class ApiError extends Error {
@@ -421,6 +424,16 @@ export const api = {
   async quickReplies() { const response = await request<{ data: QuickReply[] }>("/inbox/quick-replies"); return response.data; },
   async createQuickReply(input: { name: string; shortcut: string; body: string; sortOrder: number }) { const response = await request<{ data: QuickReply }>("/inbox/quick-replies", { method: "POST", body: JSON.stringify(input) }); return response.data; },
   async updateQuickReply(replyId: string, input: Partial<{ name: string; shortcut: string; body: string; sortOrder: number; archived: boolean }>) { const response = await request<{ data: QuickReply }>(`/inbox/quick-replies/${replyId}`, { method: "PATCH", body: JSON.stringify(input) }); return response.data; },
+  async automationOverview() { const response = await request<{ data: { campaigns: AutomationCampaign[]; triggers: AutomationTrigger[]; beta: Record<string, unknown> } }>("/automation/overview"); return response.data; },
+  async automationCapabilities() { const response = await request<{ data: Array<{ id: string; username: string | null; capabilities: Record<string, boolean> }> }>("/automation/capabilities"); return response.data; },
+  async previewTrigger(type: AutomationTrigger["type"], config: Record<string, unknown>, examples: string[]) { const response = await request<{ data: Array<{ example: string; matched: boolean; keyword?: string | null }> }>("/automation/triggers/preview", { method: "POST", body: JSON.stringify({ type, config, examples }) }); return response.data; },
+  async createAutomationTrigger(input: { campaignId?: string; flowId: string; channelAccountId: string; type: AutomationTrigger["type"]; config: Record<string, unknown>; priority: number }) { const response = await request<{ data: AutomationTrigger }>("/automation/triggers", { method: "POST", body: JSON.stringify(input) }); return response.data; },
+  async publishAutomationTrigger(triggerId: string) { const response = await request<{ data: Record<string, unknown> }>(`/automation/triggers/${triggerId}/publish`, { method: "POST" }); return response.data; },
+  async createAutomationCampaign(input: { name: string; startsAt?: string; endsAt?: string; reentryPolicy: Record<string, unknown> }) { const response = await request<{ data: AutomationCampaign }>("/automation/campaigns", { method: "POST", body: JSON.stringify(input) }); return response.data; },
+  async activateAutomationCampaign(campaignId: string) { const response = await request<{ data: Record<string, unknown> }>(`/automation/campaigns/${campaignId}/activate`, { method: "POST" }); return response.data; },
+  async transitionAutomationCampaign(campaignId: string, target: "active" | "paused" | "completed" | "archived") { const response = await request<{ data: AutomationCampaign }>(`/automation/campaigns/${campaignId}/transition`, { method: "POST", body: JSON.stringify({ target }) }); return response.data; },
+  async executionDetail(executionId: string) { const response = await request<{ data: ExecutionDetail }>(`/automation/executions/${executionId}`); return response.data; },
+  async reportBetaFeedback(input: { kind: "feedback" | "incident"; severity: "low" | "medium" | "high" | "critical"; title: string; description: string; productVersion: string }) { return request<{ data: unknown }>("/automation/beta/feedback", { method: "POST", body: JSON.stringify(input) }); },
   async platformSession() {
     const response = await request<{ data: PlatformIdentity }>("/platform/session");
     return response.data;

@@ -42,6 +42,8 @@ import { crmRouter } from "./routes/crm.routes.js";
 import type { ContactDataJobWorker } from "./services/contact-data-job-worker.js";
 import type { InboxService } from "./services/inbox.service.js";
 import { inboxRouter } from "./routes/inbox.routes.js";
+import type { AutomationService } from "./services/automation.service.js";
+import { automationRouter } from "./routes/automation.routes.js";
 
 export interface AppDependencies {
   leads: LeadRepository;
@@ -56,6 +58,7 @@ export interface AppDependencies {
   crm: CrmService;
   contactDataJobs: ContactDataJobWorker;
   inbox: InboxService;
+  automation: AutomationService;
   meta: MetaClient;
   outbox: OutboundDispatcher;
   mediaWorker: MediaCaptureWorker;
@@ -144,6 +147,13 @@ export function createApp(dependencies: AppDependencies) {
     requireUserSession(dependencies.auth),
     requireWorkspaceContext(dependencies.identities),
     flowRuntimeRouter(dependencies.flowEngine),
+  );
+  app.use(
+    "/automation",
+    requireSameOrigin,
+    requireUserSession(dependencies.auth),
+    requireWorkspaceContext(dependencies.identities),
+    automationRouter(dependencies.automation),
   );
   app.use(
     "/inbox",
