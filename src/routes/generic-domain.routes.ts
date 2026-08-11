@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getAuthContext, requireWorkspacePermission } from "../middleware/user-auth.js";
 import type { GenericDomainService } from "../services/generic-domain.service.js";
 import { AppError } from "../lib/app-error.js";
+import { featureFlags } from "../config/runtime-feature-flags.js";
 
 const uuidSchema = z.uuid();
 const jsonObjectSchema = z.record(z.string(), z.unknown());
@@ -78,6 +79,12 @@ function boundedGraph(graph: Record<string, unknown>) {
     throw new AppError("Grafo excede 256 KB.", 413, "FLOW_GRAPH_TOO_LARGE");
   }
   return graph;
+}
+
+function assertBuilderEnabled(workspaceId: string) {
+  if (!featureFlags.isEnabled("flowBuilder", workspaceId)) {
+    throw new AppError("Builder disponível somente para workspaces piloto.", 403, "FLOW_BUILDER_DISABLED");
+  }
 }
 
 export function genericDomainRouter(domain: GenericDomainService) {
@@ -172,6 +179,7 @@ export function genericDomainRouter(domain: GenericDomainService) {
     try {
       const input = flowSchema.parse(req.body);
       const context = getAuthContext(res);
+      assertBuilderEnabled(context.membership.workspace.id);
       res.status(201).json({ data: await domain.createFlow({
         ...input,
         graph: boundedGraph(input.graph),
@@ -181,10 +189,38 @@ export function genericDomainRouter(domain: GenericDomainService) {
     } catch (error) { next(error); }
   });
 
+  router.get("/flows", requireWorkspacePermission("settings.read"), async (_req, res, next) => {
+    try {
+      const context = getAuthContext(res);
+      assertBuilderEnabled(context.membership.workspace.id);
+      res.json({ data: await domain.listFlows(context.membership.workspace.id) });
+    } catch (error) { next(error); }
+  });
+
+  router.get("/flows/catalog", requireWorkspacePermission("settings.read"), async (_req, res, next) => {
+    try {
+      const context = getAuthContext(res);
+      assertBuilderEnabled(context.membership.workspace.id);
+      res.json({ data: await domain.builderCatalog(context.membership.workspace.id) });
+    } catch (error) { next(error); }
+  });
+
+  router.get("/flows/:id", requireWorkspacePermission("settings.read"), async (req, res, next) => {
+    try {
+      const context = getAuthContext(res);
+      assertBuilderEnabled(context.membership.workspace.id);
+      res.json({ data: await domain.getFlow(
+        context.membership.workspace.id,
+        uuidSchema.parse(req.params.id),
+      ) });
+    } catch (error) { next(error); }
+  });
+
   router.put("/flows/:id/draft", requireWorkspacePermission("domain.define"), async (req, res, next) => {
     try {
       const input = flowUpdateSchema.parse(req.body);
       const context = getAuthContext(res);
+      assertBuilderEnabled(context.membership.workspace.id);
       res.json({ data: await domain.updateFlow({
         ...input,
         graph: boundedGraph(input.graph),
@@ -199,6 +235,7 @@ export function genericDomainRouter(domain: GenericDomainService) {
     try {
       const input = publishSchema.parse(req.body);
       const context = getAuthContext(res);
+      assertBuilderEnabled(context.membership.workspace.id);
       res.status(201).json({ data: await domain.publishFlow({
         ...input,
         workspaceId: context.membership.workspace.id,
@@ -211,6 +248,7 @@ export function genericDomainRouter(domain: GenericDomainService) {
   router.post("/flows/:id/validate", requireWorkspacePermission("domain.define"), async (req, res, next) => {
     try {
       const context = getAuthContext(res);
+      assertBuilderEnabled(context.membership.workspace.id);
       res.json({ data: await domain.validateFlow(
         context.membership.workspace.id,
         uuidSchema.parse(req.params.id),

@@ -121,6 +121,22 @@ export class GenericDomainRepository {
     return data ?? [];
   }
 
+  async listFlows(workspaceId: string) {
+    const { data, error } = await this.db.from("flows")
+      .select("id,name,description,status,draft_revision,published_version_id,created_at,updated_at")
+      .eq("workspace_id", workspaceId).or("system_key.is.null,system_key.neq.legacy_giveaway")
+      .order("updated_at", { ascending: false });
+    if (error) throw new AppError("Falha ao listar fluxos", 500, "FLOW_QUERY_ERROR", error);
+    return data ?? [];
+  }
+
+  async listTags(workspaceId: string) {
+    const { data, error } = await this.db.from("tags")
+      .select("id,name,color,archived_at").eq("workspace_id", workspaceId).order("name");
+    if (error) throw new AppError("Falha ao listar tags", 500, "TAG_QUERY_ERROR", error);
+    return data ?? [];
+  }
+
   async getFieldDefinition(workspaceId: string, definitionId: string) {
     const { data, error } = await this.db.from("custom_field_definitions")
       .select("*").eq("workspace_id", workspaceId).eq("id", definitionId).maybeSingle();
@@ -318,6 +334,7 @@ export class GenericDomainRepository {
           409,
           "FLOW_REVISION_CONFLICT",
           { current },
+          true,
         );
       }
       throw new AppError("Falha ao salvar fluxo", 500, "FLOW_UPDATE_ERROR", error);
@@ -343,7 +360,7 @@ export class GenericDomainRepository {
         const current = await this.getFlow(input.workspaceId, input.flowId);
         throw new AppError("Revisão de publicação obsoleta.", 409, "FLOW_REVISION_CONFLICT", {
           current,
-        });
+        }, true);
       }
       if (detail.includes("FLOW_IDENTICAL_VERSION_EXISTS")) {
         throw new AppError("Este conteúdo já possui uma versão publicada.", 409, "FLOW_IDENTICAL_VERSION_EXISTS");

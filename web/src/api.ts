@@ -19,12 +19,20 @@ import type {
   MetaAccountCandidate,
   ChannelAccount,
   GenericDomainSummary,
+  BuilderCatalog,
+  FlowDraft,
+  FlowGraph,
+  FlowListItem,
+  FlowValidation,
 } from "./types";
 
 export class ApiError extends Error {
   constructor(
     message: string,
     public readonly status: number,
+    public readonly code?: string,
+    public readonly details?: unknown,
+    public readonly requestId?: string,
   ) {
     super(message);
   }
@@ -44,9 +52,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const body = (await response.json().catch(() => ({}))) as {
     message?: string;
     data?: T;
+    error?: string;
+    details?: unknown;
+    requestId?: string;
   };
   if (!response.ok) {
-    throw new ApiError(body.message ?? "Não foi possível concluir a operação.", response.status);
+    throw new ApiError(
+      body.message ?? "Não foi possível concluir a operação.",
+      response.status,
+      body.error,
+      body.details,
+      body.requestId,
+    );
   }
   return body as T;
 }
@@ -228,6 +245,36 @@ export const api = {
   },
   async domainSummary() {
     const response = await request<{ data: GenericDomainSummary }>("/domain/summary");
+    return response.data;
+  },
+  async flows() {
+    const response = await request<{ data: FlowListItem[] }>("/domain/flows");
+    return response.data;
+  },
+  async flow(flowId: string) {
+    const response = await request<{ data: FlowDraft }>(`/domain/flows/${flowId}`);
+    return response.data;
+  },
+  async builderCatalog() {
+    const response = await request<{ data: BuilderCatalog }>("/domain/flows/catalog");
+    return response.data;
+  },
+  async createFlow(name: string, description: string | undefined, graph: FlowGraph) {
+    const response = await request<{ data: FlowDraft }>("/domain/flows", {
+      method: "POST",
+      body: JSON.stringify({ name, description, graph }),
+    });
+    return response.data;
+  },
+  async saveFlowDraft(flowId: string, expectedRevision: number, graph: FlowGraph) {
+    const response = await request<{ data: FlowDraft }>(`/domain/flows/${flowId}/draft`, {
+      method: "PUT",
+      body: JSON.stringify({ expectedRevision, graph }),
+    });
+    return response.data;
+  },
+  async validateFlow(flowId: string) {
+    const response = await request<{ data: FlowValidation }>(`/domain/flows/${flowId}/validate`, { method: "POST" });
     return response.data;
   },
   async platformSession() {

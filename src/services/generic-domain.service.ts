@@ -123,6 +123,38 @@ export class GenericDomainService {
     return this.repository.listContacts(workspaceId, limit);
   }
 
+  listFlows(workspaceId: string) {
+    return this.repository.listFlows(workspaceId);
+  }
+
+  getFlow(workspaceId: string, flowId: string) {
+    return this.repository.getFlow(workspaceId, flowId);
+  }
+
+  async builderCatalog(workspaceId: string) {
+    const [fields, tags, versions] = await Promise.all([
+      this.repository.listFieldDefinitions(workspaceId),
+      this.repository.listTags(workspaceId),
+      this.repository.listFlowVersions(workspaceId),
+    ]);
+    return {
+      variables: [
+        { scope: "system", key: "timestamp", type: "datetime", label: "Data e hora" },
+        { scope: "system", key: "channel", type: "text", label: "Canal" },
+        { scope: "campaign", key: "id", type: "text", label: "Campanha" },
+        ...fields.map((field) => ({
+          scope: "contact", key: field.key, type: field.type, label: field.label,
+          sensitive: field.is_sensitive, archived: field.is_archived,
+        })),
+      ],
+      fields,
+      tags,
+      subflowVersions: versions.map((version) => ({
+        id: version.id, flowId: version.flow_id, versionNumber: version.version_number,
+      })),
+    };
+  }
+
   createTag(input: {
     workspaceId: string;
     name: string;

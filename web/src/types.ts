@@ -226,6 +226,85 @@ export interface GenericDomainSummary {
   };
 }
 
+export type BuilderNodeType =
+  | "start" | "message" | "question" | "choice" | "condition" | "action"
+  | "delay" | "webhook" | "subflow" | "human_handoff" | "end";
+
+export interface FlowNode {
+  id: string;
+  type: BuilderNodeType;
+  name: string;
+  position: { x: number; y: number };
+  config: Record<string, unknown>;
+}
+
+export interface FlowEdge {
+  id: string;
+  source: string;
+  sourcePort: string;
+  target: string;
+  targetPort?: string;
+}
+
+export interface FlowGraph {
+  schemaVersion: 1;
+  entryNodeId: string;
+  nodes: FlowNode[];
+  edges: FlowEdge[];
+  settings: { maxInternalTransitionsPerRun: number; onUnhandledMessage: "keep_waiting" | "fail" };
+}
+
+export interface FlowDraft {
+  id: string;
+  name: string;
+  description: string | null;
+  status: "draft" | "published" | "archived";
+  published_version_id: string | null;
+  draft_graph: FlowGraph;
+  draft_revision: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FlowListItem {
+  id: string;
+  name: string;
+  description: string | null;
+  status: FlowDraft["status"];
+  draft_revision: number;
+  published_version_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FlowValidationIssue {
+  severity: "error" | "warning";
+  code: string;
+  message: string;
+  nodeId?: string;
+  edgeId?: string;
+  path?: string;
+}
+
+export interface FlowValidation {
+  valid: boolean;
+  errors: FlowValidationIssue[];
+  warnings: FlowValidationIssue[];
+}
+
+export interface BuilderCatalog {
+  variables: Array<{
+    scope: string; key: string; type: string; label: string;
+    sensitive?: boolean; archived?: boolean;
+  }>;
+  fields: Array<{
+    id: string; key: string; label: string; type: string;
+    is_sensitive: boolean; is_archived: boolean;
+  }>;
+  tags: Array<{ id: string; name: string; color: string; archived_at: string | null }>;
+  subflowVersions: Array<{ id: string; flowId: string; versionNumber: number }>;
+}
+
 export interface AdminSettings {
   workspaceName: string;
   publicBaseUrl?: string;
