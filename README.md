@@ -165,6 +165,8 @@ O servidor expõe:
   campanhas, enrollments e política de comunicação
 - `POST/GET /domain/executions/*` — harness controlado, retomada e ledger de
   execuções do motor
+- `GET/PUT /domain/credentials` — metadados e rotação de headers secretos para
+  webhooks externos; valores nunca são retornados
 - `GET /internal/leads`
 - `PATCH /internal/leads/:id/status`
 - `GET/PUT /internal/settings`

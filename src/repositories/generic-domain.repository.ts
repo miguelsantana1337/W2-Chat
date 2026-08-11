@@ -40,6 +40,16 @@ export class GenericDomainRepository {
     return firstRow(data) as ContactRecord;
   }
 
+  async recordInboundWindow(workspaceId: string, contactId: string, source: string, occurredAt?: string) {
+    const { error } = await this.db.rpc("record_contact_inbound_window", {
+      p_workspace_id: workspaceId,
+      p_contact_id: contactId,
+      p_source: source,
+      p_occurred_at: occurredAt ?? new Date().toISOString(),
+    });
+    if (error) throw new AppError("Falha ao registrar janela do canal", 500, "CHANNEL_WINDOW_UPDATE_ERROR", error);
+  }
+
   async communicationDecision(workspaceId: string, contactId: string) {
     const { data, error } = await this.db.rpc("contact_communication_decision", {
       p_workspace_id: workspaceId,
@@ -270,6 +280,20 @@ export class GenericDomainRepository {
     if (error) throw new AppError("Falha ao carregar fluxo", 500, "FLOW_QUERY_ERROR", error);
     if (!data) throw new AppError("Fluxo não encontrado", 404, "FLOW_NOT_FOUND");
     return data as FlowRecord;
+  }
+
+  async listFlowVersions(workspaceId: string) {
+    const { data, error } = await this.db.from("flow_versions")
+      .select("id,flow_id,graph,version_number,published_at")
+      .eq("workspace_id", workspaceId).order("published_at", { ascending: false });
+    if (error) throw new AppError("Falha ao listar versões", 500, "FLOW_VERSION_QUERY_ERROR", error);
+    return data ?? [];
+  }
+
+  async listIntegrationCredentialIds(workspaceId: string) {
+    const { data, error } = await this.db.from("integration_credentials").select("id").eq("workspace_id", workspaceId);
+    if (error) throw new AppError("Falha ao listar credenciais", 500, "CREDENTIAL_QUERY_ERROR", error);
+    return (data ?? []).map((item) => item.id as string);
   }
 
   async updateFlow(input: {

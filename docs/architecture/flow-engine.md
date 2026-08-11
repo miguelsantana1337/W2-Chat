@@ -6,8 +6,9 @@ como JavaScript ou código de template.
 
 ## Publicação
 
-`validateFlowGraph` aplica schemas fechados e versionados. No primeiro recorte,
-os tipos executáveis são `start`, `message`, `question` e `end`. A publicação é
+`validateFlowGraph` aplica schemas fechados e versionados. Os tipos executáveis
+são `start`, `message`, `question`, `choice`, `condition`, `action`, `delay`,
+`webhook`, `subflow`, `human_handoff` e `end`. A publicação é
 bloqueada por schema/config desconhecido, IDs duplicados, entrada ausente,
 aresta inválida, nó inalcançável, saída ausente, variável inexistente ou tipo de
 campo incompatível.
@@ -32,6 +33,38 @@ na mesma transação:
 O provider é chamado somente depois do commit da outbox. O logical message key
 é derivado de execução/nó/operação, impedindo duplicação em retry.
 
+## Esperas, subfluxos e atendimento
+
+Delays criam `flow_execution_jobs` com data absoluta e dedupe key. O worker
+reserva jobs com `SKIP LOCKED`, retoma uma vez e registra retry/dead letter sem
+manter Function aberta. Confirmações da outbox também criam jobs duráveis para
+continuar o fluxo somente depois da aceitação lógica do envio.
+
+Subfluxos criam execução filha fixada à versão referenciada, recebem somente o
+mapa explícito de inputs e carregam profundidade/parent. Recursão é bloqueada na
+publicação e novamente no banco. O término da filha agenda a retomada do pai.
+
+Handoff abre um caso persistente, pausa a automação e exige comando idempotente
+de owner/admin/operator para retomar. O comando, ator e resolução ficam no
+ledger e no caso; cancelamento encerra jobs e efeitos ainda não enviados quando
+isso é seguro.
+
+## Política do Instagram
+
+Uma janela de 24 horas só é aberta por inbound de mensagem elegível. A política
+é verificada antes da criação da outbox e novamente antes da chamada ao provider,
+retornando `allowed`, `blocked`, `human_only` ou `requires_reauth` com versão da
+regra. Automação nunca solicita a tag `HUMAN_AGENT`.
+
+## Webhook externo
+
+O nó aceita somente HTTPS e um catálogo fechado de métodos, limites e
+mapeamentos. DNS é resolvido e fixado na conexão TLS; loopback, link-local,
+redes privadas, metadata e redirect para destino inseguro são bloqueados.
+Headers secretos ficam criptografados em `integration_credentials`, não retornam
+na API e não entram no ledger. A resposta possui timeout/tamanho máximo e somente
+chaves mapeadas seguem para o estado da execução.
+
 ## Variáveis
 
 Os scopes iniciais são `system`, `contact`, `campaign`, `execution`, `event` e
@@ -44,3 +77,6 @@ como sensíveis.
 O runtime depende de uma interface de store. A suíte usa um store fake com
 relógio controlado, ledger, fields e outbox em memória, exercitando o mesmo
 interpretador usado em produção sem chamar a Meta.
+
+As rotas de execução permanecem bloqueadas por `flowRuntime` e só abrem para os
+workspaces piloto listados em `FEATURE_FLAGS_JSON` durante o checkpoint interno.

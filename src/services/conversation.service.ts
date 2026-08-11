@@ -43,6 +43,7 @@ export class ConversationService {
         event.workspace_id,
         event.ig_account_id,
         event.payload as StoredCommentPayload,
+        event.occurred_at,
       );
       return;
     }
@@ -52,6 +53,7 @@ export class ConversationService {
         event.workspace_id,
         event.ig_account_id,
         event.payload as StoredMessagePayload,
+        event.occurred_at,
       );
       return;
     }
@@ -63,6 +65,7 @@ export class ConversationService {
     workspaceId: string,
     trustedAccountId: string | null,
     payload: StoredCommentPayload,
+    occurredAt: string,
   ) {
     const settings = await this.settings.getRuntimeSettings(workspaceId);
     const comment = payload.value;
@@ -86,6 +89,7 @@ export class ConversationService {
           externalContactId: comment.from.id,
           username: comment.from.username,
           source: "comment",
+          occurredAt,
         })
       : null;
 
@@ -161,6 +165,7 @@ export class ConversationService {
     workspaceId: string,
     trustedAccountId: string | null,
     payload: StoredMessagePayload,
+    occurredAt: string,
   ) {
     const settings = await this.settings.getRuntimeSettings(workspaceId);
     const accountId = trustedAccountId;
@@ -187,6 +192,7 @@ export class ConversationService {
           externalAccountId: accountId,
           externalContactId: senderId,
           source: "message",
+          occurredAt,
         })
       : null;
 

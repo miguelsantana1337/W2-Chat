@@ -1,12 +1,12 @@
-import { FlowRuntime, type StartExecutionInput } from "../flow/runtime.js";
+import { FlowRuntime, type RuntimeWebhookExecutor, type StartExecutionInput } from "../flow/runtime.js";
 import { AppError } from "../lib/app-error.js";
 import type { FlowRuntimeRepository } from "../repositories/flow-runtime.repository.js";
 
 export class FlowEngineService {
   readonly runtime: FlowRuntime;
 
-  constructor(private readonly repository: FlowRuntimeRepository) {
-    this.runtime = new FlowRuntime(repository);
+  constructor(private readonly repository: FlowRuntimeRepository, webhookExecutor?: RuntimeWebhookExecutor) {
+    this.runtime = new FlowRuntime(repository, undefined, webhookExecutor);
   }
 
   start(input: StartExecutionInput) {
@@ -31,5 +31,21 @@ export class FlowEngineService {
       throw new AppError("Execução não encontrada", 404, "FLOW_EXECUTION_NOT_FOUND");
     }
     return this.repository.listEvents(workspaceId, executionId);
+  }
+
+  async resumeHandoff(workspaceId: string, executionId: string, actorUserId: string, commandId: string) {
+    const bundle = await this.repository.load(executionId);
+    if (bundle.execution.workspace_id !== workspaceId) {
+      throw new AppError("Execução não encontrada", 404, "FLOW_EXECUTION_NOT_FOUND");
+    }
+    return this.runtime.resumeHandoff(executionId, actorUserId, commandId);
+  }
+
+  async cancel(workspaceId: string, executionId: string, actorUserId: string, commandId: string) {
+    const bundle = await this.repository.load(executionId);
+    if (bundle.execution.workspace_id !== workspaceId) {
+      throw new AppError("Execução não encontrada", 404, "FLOW_EXECUTION_NOT_FOUND");
+    }
+    return this.runtime.cancel(executionId, actorUserId, commandId);
   }
 }

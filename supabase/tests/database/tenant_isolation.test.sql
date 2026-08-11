@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(27);
+select plan(31);
 
 select has_column('public', 'leads', 'workspace_id', 'leads: ownership column exists');
 select col_not_null('public', 'leads', 'workspace_id', 'leads: ownership is mandatory');
@@ -147,6 +147,41 @@ select is(
     where execution.start_idempotency_key = 'pgtap:start'),
   2,
   'flow/ledger: start and transition exist exactly once'
+);
+
+select lives_ok(
+  $$select record_contact_inbound_window(
+    'a0000000-0000-4000-8000-000000000001',
+    'a1000000-0000-4000-8000-000000000001',
+    'message', now()
+  )$$,
+  'channel/window: inbound message opens the messaging window'
+);
+select results_eq(
+  $$select decision from evaluate_instagram_outbound_policy(
+    'a0000000-0000-4000-8000-000000000001',
+    'a1000000-0000-4000-8000-000000000001',
+    'ig-oauth-a', 'text', null
+  )$$,
+  array['allowed'::text],
+  'channel/policy: text is allowed inside an inbound window'
+);
+select lives_ok(
+  $$select schedule_flow_execution_wake(
+    p_workspace_id => 'a0000000-0000-4000-8000-000000000001',
+    p_execution_id => (select id from flow_executions where start_idempotency_key = 'pgtap:start'),
+    p_expected_lock_version => 2,
+    p_idempotency_key => 'pgtap:delay', p_node_id => 'delay',
+    p_next_node_id => 'end', p_state => '{}', p_output_summary => '{}',
+    p_wake_at => now() + interval '1 hour', p_wait_reason => 'delay',
+    p_dedupe_key => 'pgtap:wake'
+  )$$,
+  'flow/delay: durable wake is scheduled transactionally'
+);
+select is(
+  (select count(*)::integer from flow_execution_jobs where dedupe_key = 'pgtap:wake'),
+  1,
+  'flow/delay: one deduplicated job exists'
 );
 
 insert into storage.objects (bucket_id, name)

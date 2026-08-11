@@ -25,6 +25,10 @@ import { GenericDomainRepository } from "./repositories/generic-domain.repositor
 import { GenericDomainService } from "./services/generic-domain.service.js";
 import { FlowRuntimeRepository } from "./repositories/flow-runtime.repository.js";
 import { FlowEngineService } from "./services/flow-engine.service.js";
+import { ChannelPolicyService } from "./services/channel-policy.service.js";
+import { FlowJobWorker } from "./services/flow-job-worker.js";
+import { IntegrationCredentialRepository } from "./repositories/integration-credential.repository.js";
+import { ProtectedWebhookService } from "./services/protected-webhook.service.js";
 
 const leads = new LeadRepository(supabase);
 const events = new WebhookRepository(supabase);
@@ -38,14 +42,18 @@ const channels = new ChannelRepository(supabase);
 const genericDomainRepository = new GenericDomainRepository(supabase);
 const domain = new GenericDomainService(genericDomainRepository);
 const flowRuntimeRepository = new FlowRuntimeRepository(supabase);
-const flowEngine = new FlowEngineService(flowRuntimeRepository);
+const integrationCredentials = new IntegrationCredentialRepository(supabase);
+const protectedWebhooks = new ProtectedWebhookService(integrationCredentials);
+const flowEngine = new FlowEngineService(flowRuntimeRepository, protectedWebhooks);
+const flowJobs = new FlowJobWorker(flowRuntimeRepository, flowEngine);
+const channelPolicy = new ChannelPolicyService(flowRuntimeRepository);
 const settingsRepository = new SettingsRepository(supabase);
 const settings = new SettingsService(settingsRepository);
 const metaChannels = new MetaChannelService(channels, identities);
 const meta = new MetaClient(metaChannels);
 const conversations = new ConversationService(leads, settings, domain);
 const worker = new WebhookWorker(events, conversations);
-const outbox = new OutboundDispatcher(outboxRepository, meta, domain);
+const outbox = new OutboundDispatcher(outboxRepository, meta, domain, channelPolicy);
 const mediaWorker = new MediaCaptureWorker(media);
 const app = createApp({
   leads,
@@ -62,6 +70,8 @@ const app = createApp({
   metaChannels,
   domain,
   flowEngine,
+  flowJobs,
+  integrationCredentials,
   meta,
 });
 
@@ -72,6 +82,7 @@ if (!process.env.VERCEL) {
     worker.start();
     outbox.start();
     mediaWorker.start();
+    flowJobs.start();
     logger.info(
       {
         port: env.PORT,
@@ -87,6 +98,7 @@ if (!process.env.VERCEL) {
     worker.stop();
     outbox.stop();
     mediaWorker.stop();
+    flowJobs.stop();
     server.close((error) => {
       if (error) {
         logger.error({ err: error }, "Erro ao encerrar servidor");

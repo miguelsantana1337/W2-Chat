@@ -2,6 +2,7 @@ import { AppError } from "../lib/app-error.js";
 import type { GenericDomainRepository } from "../repositories/generic-domain.repository.js";
 import type { CommunicationStatus, CustomFieldType } from "../types/generic-domain.js";
 import { validateFlowGraph } from "../flow/graph-schema.js";
+import { resolvePublicEndpoint } from "../flow/safe-webhook.js";
 
 export function validateDomainFieldValue(
   type: CustomFieldType,
@@ -43,17 +44,20 @@ export function validateDomainFieldValue(
 export class GenericDomainService {
   constructor(private readonly repository: GenericDomainRepository) {}
 
-  resolveInboundIdentity(input: {
+  async resolveInboundIdentity(input: {
     workspaceId: string;
     externalAccountId: string;
     externalContactId: string;
     username?: string;
     source: "comment" | "message" | "private_reply";
+    occurredAt?: string;
   }) {
-    return this.repository.resolveIdentity({
+    const contact = await this.repository.resolveIdentity({
       ...input,
       profileSnapshot: input.username ? { username: input.username } : {},
     });
+    await this.repository.recordInboundWindow(input.workspaceId, contact.id, input.source, input.occurredAt);
+    return contact;
   }
 
   async ensureCanSend(workspaceId: string, contactId?: string | null) {
@@ -150,15 +154,46 @@ export class GenericDomainService {
   }
 
   async validateFlow(workspaceId: string, flowId: string) {
-    const [flow, fields] = await Promise.all([
+    const [flow, fields, versions, credentialIds] = await Promise.all([
       this.repository.getFlow(workspaceId, flowId),
       this.repository.listFieldDefinitions(workspaceId),
+      this.repository.listFlowVersions(workspaceId),
+      this.repository.listIntegrationCredentialIds(workspaceId),
     ]);
-    return validateFlowGraph(flow.draft_graph, fields.filter((field) => !field.is_archived).map((field) => ({
+    const validation = validateFlowGraph(flow.draft_graph, fields.filter((field) => !field.is_archived).map((field) => ({
       path: `contact.${field.key}`,
       type: field.type,
       sensitive: field.is_sensitive,
-    })));
+    })), {
+      currentFlowId: flowId,
+      subflowVersions: versions.map((version) => ({
+        id: version.id,
+        flowId: version.flow_id,
+        graph: version.graph,
+      })),
+      maxSubflowDepth: 8,
+    });
+    if (validation.graph) {
+      for (const node of validation.graph.nodes) {
+        if (node.type !== "webhook") continue;
+        if (node.config.credentialId && !credentialIds.includes(node.config.credentialId)) {
+          validation.errors.push({
+            severity: "error", code: "WEBHOOK_CREDENTIAL_MISSING",
+            message: "Credencial referenciada não existe.", nodeId: node.id,
+          });
+        }
+        try { await resolvePublicEndpoint(node.config.url); }
+        catch {
+          validation.errors.push({
+            severity: "error", code: "WEBHOOK_URL_BLOCKED",
+            message: "Endpoint não passou pela validação de rede pública.", nodeId: node.id,
+          });
+        }
+      }
+    }
+    validation.valid = validation.errors.length === 0;
+    if (!validation.valid) validation.graph = undefined;
+    return validation;
   }
 
   async publishFlow(input: Parameters<GenericDomainRepository["publishFlow"]>[0]) {

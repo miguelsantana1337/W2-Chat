@@ -34,6 +34,9 @@ import type { GenericDomainService } from "./services/generic-domain.service.js"
 import { genericDomainRouter } from "./routes/generic-domain.routes.js";
 import type { FlowEngineService } from "./services/flow-engine.service.js";
 import { flowRuntimeRouter } from "./routes/flow-runtime.routes.js";
+import type { FlowJobWorker } from "./services/flow-job-worker.js";
+import type { IntegrationCredentialRepository } from "./repositories/integration-credential.repository.js";
+import { integrationCredentialRouter } from "./routes/integration-credential.routes.js";
 
 export interface AppDependencies {
   leads: LeadRepository;
@@ -43,6 +46,8 @@ export interface AppDependencies {
   metaChannels: MetaChannelService;
   domain: GenericDomainService;
   flowEngine: FlowEngineService;
+  flowJobs: FlowJobWorker;
+  integrationCredentials: IntegrationCredentialRepository;
   meta: MetaClient;
   outbox: OutboundDispatcher;
   mediaWorker: MediaCaptureWorker;
@@ -98,7 +103,7 @@ export function createApp(dependencies: AppDependencies) {
   );
   app.use(
     "/api/cron",
-    cronRouter(dependencies.worker, dependencies.mediaWorker, dependencies.outbox),
+    cronRouter(dependencies.worker, dependencies.mediaWorker, dependencies.outbox, dependencies.flowJobs),
   );
   app.use(
     "/webhooks/meta",
@@ -117,6 +122,13 @@ export function createApp(dependencies: AppDependencies) {
     requireUserSession(dependencies.auth),
     requireWorkspaceContext(dependencies.identities),
     channelRouter(dependencies.metaChannels),
+  );
+  app.use(
+    "/domain/credentials",
+    requireSameOrigin,
+    requireUserSession(dependencies.auth),
+    requireWorkspaceContext(dependencies.identities),
+    integrationCredentialRouter(dependencies.integrationCredentials),
   );
   app.use(
     "/domain/executions",
