@@ -1,14 +1,15 @@
 import {
-  AlertTriangle, Box, CheckCircle2, ChevronLeft, Copy, Focus, GitBranch,
-  Loader2, Plus, RefreshCw, Save, Search, Variable, ZoomIn, ZoomOut,
+  AlertTriangle, Archive, Box, CheckCircle2, ChevronLeft, Copy, Focus, GitBranch,
+  History, Library, Loader2, Play, Plus, RefreshCw, Rocket, Save, Search, ShieldCheck, Variable, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, ApiError } from "../api";
 import { ADDABLE_NODE_TYPES, connectNodes, createNode, NODE_LABELS, removeNode, replaceNode, starterGraph } from "../builder/model";
-import type { BuilderCatalog, BuilderNodeType, FlowDraft, FlowGraph, FlowListItem, FlowNode, FlowValidation } from "../types";
+import type { BuilderCatalog, BuilderNodeType, FlowDraft, FlowGraph, FlowListItem, FlowTemplateSummary, FlowValidation } from "../types";
 import { EmptyState, PageLoader, formatDate } from "./ui";
 import { NodeInspector } from "./NodeInspector";
+import { FlowReleasePanel } from "./FlowReleasePanel";
 
 interface Props {
   notify: (message: string, tone?: "success" | "error") => void;
@@ -26,6 +27,7 @@ function readConflict(error: ApiError) {
 
 export function FlowBuilderPage({ notify, onUnauthorized }: Props) {
   const [flows, setFlows] = useState<FlowListItem[]>([]);
+  const [templates, setTemplates] = useState<FlowTemplateSummary[]>([]);
   const [catalog, setCatalog] = useState<BuilderCatalog | null>(null);
   const [flow, setFlow] = useState<FlowDraft | null>(null);
   const [graph, setGraph] = useState<FlowGraph | null>(null);
@@ -39,6 +41,8 @@ export function FlowBuilderPage({ notify, onUnauthorized }: Props) {
   const [validation, setValidation] = useState<FlowValidation | null>(null);
   const [conflict, setConflict] = useState<FlowDraft | null>(null);
   const [variablesOpen, setVariablesOpen] = useState(false);
+  const [releaseMode, setReleaseMode] = useState<"history" | "simulator" | "real-test" | null>(null);
+  const [releaseBusy, setReleaseBusy] = useState(false);
   const [viewport, setViewport] = useState<Viewport>({ x: 40, y: 40, scale: 1 });
   const dragRef = useRef<null | { nodeId: string; clientX: number; clientY: number; x: number; y: number }>(null);
   const panRef = useRef<null | { clientX: number; clientY: number; x: number; y: number }>(null);
@@ -47,9 +51,10 @@ export function FlowBuilderPage({ notify, onUnauthorized }: Props) {
   const loadIndex = useCallback(async () => {
     setLoading(true);
     try {
-      const [items, nextCatalog] = await Promise.all([api.flows(), api.builderCatalog()]);
+      const [items, nextCatalog, nextTemplates] = await Promise.all([api.flows(), api.builderCatalog(), api.flowTemplates()]);
       setFlows(items);
       setCatalog(nextCatalog);
+      setTemplates(nextTemplates);
       setPilotBlocked(false);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) onUnauthorized();
@@ -133,6 +138,17 @@ export function FlowBuilderPage({ notify, onUnauthorized }: Props) {
     finally { setCreating(false); }
   }
 
+  async function installTemplate(template: FlowTemplateSummary) {
+    setCreating(true);
+    try {
+      const created = await api.installFlowTemplate(template.key, template.version);
+      setFlows((items) => [{ ...created }, ...items]);
+      await openFlow(created.id);
+      notify(`Template ${template.name} instalado.`, "success");
+    } catch (error) { notify(error instanceof Error ? error.message : "Falha ao instalar template.", "error"); }
+    finally { setCreating(false); }
+  }
+
   async function validate() {
     if (!flow || saveState === "dirty" || saveState === "saving") return;
     try {
@@ -142,6 +158,51 @@ export function FlowBuilderPage({ notify, onUnauthorized }: Props) {
       if (first?.nodeId) setSelectedId(first.nodeId);
       notify(result.valid ? "Fluxo válido para publicação." : `${result.errors.length} erro(s) encontrado(s).`, result.valid ? "success" : "error");
     } catch (error) { notify(error instanceof Error ? error.message : "Falha na validação.", "error"); }
+  }
+
+  async function publish() {
+    if (!flow || ["dirty", "saving"].includes(saveState)) return;
+    setReleaseBusy(true);
+    try {
+      const result = await api.validateFlow(flow.id);
+      setValidation(result);
+      if (!result.valid) {
+        const first = result.errors[0];
+        if (first?.nodeId) setSelectedId(first.nodeId);
+        notify(`${result.errors.length} erro(s) impedem a publicação.`, "error");
+        return;
+      }
+      if (!window.confirm(`Publicar exatamente o draft r${flow.draft_revision}? Esta versão será imutável.`)) return;
+      const version = await api.publishFlow(flow.id, flow.draft_revision);
+      const loaded = await api.flow(flow.id);
+      setFlow(loaded); setGraph(loaded.draft_graph);
+      notify(`Versão ${version.version_number} publicada.`, "success");
+    } catch (error) { notify(error instanceof Error ? error.message : "Falha ao publicar.", "error"); }
+    finally { setReleaseBusy(false); }
+  }
+
+  async function duplicateCurrent() {
+    if (!flow) return;
+    setReleaseBusy(true);
+    try {
+      const created = await api.duplicateFlow(flow.id);
+      notify("Cópia independente criada.", "success");
+      await openFlow(created.id);
+    } catch (error) { notify(error instanceof Error ? error.message : "Falha ao duplicar.", "error"); }
+    finally { setReleaseBusy(false); }
+  }
+
+  async function archiveCurrent() {
+    if (!flow || ["dirty", "saving"].includes(saveState)) return;
+    const policy = window.confirm("Existem execuções ativas? OK = cancelar com segurança; Cancelar = deixá-las concluir.") ? "cancel" : "continue";
+    if (!window.confirm(`Arquivar o fluxo, desativar gatilhos e ${policy === "cancel" ? "cancelar" : "manter"} execuções ativas?`)) return;
+    setReleaseBusy(true);
+    try {
+      await api.archiveFlow(flow.id, flow.draft_revision, policy);
+      notify("Fluxo arquivado e gatilhos desativados.", "success");
+      leaveBuilder();
+    } catch (error) { notify(error instanceof Error ? error.message : "Falha ao arquivar.", "error"); }
+    finally { setReleaseBusy(false); }
   }
 
   function addNode(type: BuilderNodeType) {
@@ -206,6 +267,7 @@ export function FlowBuilderPage({ notify, onUnauthorized }: Props) {
     <section className="page">
       <header className="page-header"><div><span className="eyebrow">Automações</span><h1>Fluxos</h1><p>Crie conversas determinísticas sem editar JSON.</p></div></header>
       <div className="flow-create-bar"><input aria-label="Nome do novo fluxo" placeholder="Ex.: Captura de cupom" value={newName} onChange={(event) => setNewName(event.target.value)} /><button className="button button--primary" disabled={creating || newName.trim().length < 2} onClick={() => void createFlow()}>{creating ? <Loader2 className="spin" size={16} /> : <Plus size={16} />}Novo fluxo</button></div>
+      <section className="template-library"><header><div><Library size={18} /><strong>Começar por um template</strong></div><small>Modelos versionados; mensagens oficiais continuam sob seu controle.</small></header><div>{templates.map((template) => <article key={`${template.key}-${template.version}`}><span>V{template.version}</span><strong>{template.name}</strong><p>{template.description}</p><small>Coleta: {template.collectedData.join(", ")}</small><button className="button button--secondary" disabled={creating} onClick={() => void installTemplate(template)}>Usar template</button></article>)}</div></section>
       {flows.length === 0 ? <EmptyState title="Nenhum fluxo ainda" copy="Crie o primeiro fluxo para abrir o canvas." /> : (
         <div className="flow-list">{flows.map((item) => <button key={item.id} className="flow-list__item" onClick={() => void openFlow(item.id)}><span className="flow-list__icon"><GitBranch size={20} /></span><span><strong>{item.name}</strong><small>{item.description || "Sem descrição"}</small></span><span className={`flow-status flow-status--${item.status}`}>{item.status}</span><time>{formatDate(item.updated_at, true)}</time></button>)}</div>
       )}
@@ -225,8 +287,14 @@ export function FlowBuilderPage({ notify, onUnauthorized }: Props) {
         <button className="icon-button" onClick={leaveBuilder} aria-label="Voltar aos fluxos"><ChevronLeft size={19} /></button>
         <div className="builder-topbar__title"><strong>{flow.name}</strong><small>Draft r{flow.draft_revision}</small></div>
         <div className={`save-indicator save-indicator--${saveState}`} aria-live="polite">{saveState === "saving" ? <Loader2 className="spin" size={14} /> : saveState === "saved" ? <CheckCircle2 size={14} /> : saveState === "error" ? <AlertTriangle size={14} /> : <Save size={14} />}{saveState === "dirty" ? "Alterações pendentes" : saveState === "saving" ? "Salvando" : saveState === "saved" ? "Salvo" : saveState === "error" ? "Não salvo" : "Sem alterações"}</div>
+        <button className="icon-button" aria-label="Duplicar fluxo" disabled={releaseBusy} onClick={() => void duplicateCurrent()}><Copy size={17} /></button>
+        <button className="icon-button" aria-label="Histórico de versões" onClick={() => setReleaseMode("history")}><History size={17} /></button>
+        <button className="icon-button" aria-label="Simular fluxo" onClick={() => setReleaseMode("simulator")}><Play size={17} /></button>
+        <button className="icon-button" aria-label="Teste real controlado" onClick={() => setReleaseMode("real-test")}><ShieldCheck size={17} /></button>
+        <button className="icon-button" aria-label="Arquivar fluxo" disabled={releaseBusy || ["dirty", "saving"].includes(saveState)} onClick={() => void archiveCurrent()}><Archive size={17} /></button>
         <button className="button button--secondary" onClick={() => setVariablesOpen((value) => !value)}><Variable size={16} />Variáveis</button>
-        <button className="button button--primary" onClick={() => void validate()} disabled={["dirty", "saving"].includes(saveState)}><Search size={16} />Validar</button>
+        <button className="button button--secondary" onClick={() => void validate()} disabled={["dirty", "saving"].includes(saveState)}><Search size={16} />Validar</button>
+        <button className="button button--primary" onClick={() => void publish()} disabled={releaseBusy || ["dirty", "saving"].includes(saveState)}>{releaseBusy ? <Loader2 className="spin" size={16} /> : <Rocket size={16} />}Publicar</button>
       </header>
 
       {conflict ? <div className="builder-conflict" role="alert"><AlertTriangle size={18} /><div><strong>Este draft mudou em outra sessão.</strong><span>Recarregue a revisão {conflict.draft_revision} ou copie suas alterações locais.</span></div><button className="button button--secondary" onClick={reloadConflict}><RefreshCw size={15} />Recarregar</button><button className="button button--secondary" onClick={() => void copyLocalChanges()}><Copy size={15} />Copiar alterações</button></div> : null}
@@ -278,6 +346,7 @@ export function FlowBuilderPage({ notify, onUnauthorized }: Props) {
       </div>
 
       {variablesOpen ? <aside className="variable-browser" aria-label="Navegador de variáveis"><header><div><Variable size={17} /><strong>Variáveis</strong></div><button className="icon-button" onClick={() => setVariablesOpen(false)} aria-label="Fechar">×</button></header>{Object.entries(catalog.variables.reduce<Record<string, BuilderCatalog["variables"]>>((groups, variable) => ({ ...groups, [variable.scope]: [...(groups[variable.scope] ?? []), variable] }), {})).map(([scope, variables]) => <section key={scope}><strong>{scope}</strong>{variables.map((variable) => <button key={`${scope}.${variable.key}`} disabled={variable.archived} onClick={() => insertVariable(`${scope}.${variable.key}`)}><span><code>{`{{${scope}.${variable.key}}}`}</code><small>{variable.label} · {variable.type}</small></span>{variable.sensitive ? <em>Cuidado: sensível</em> : null}</button>)}</section>)}</aside> : null}
+      {releaseMode ? <FlowReleasePanel mode={releaseMode} flow={flow} notify={notify} onClose={() => setReleaseMode(null)} onRollback={(updated) => { setFlow(updated); setGraph(updated.draft_graph); setSaveState("idle"); }} /> : null}
     </section>
   );
 }

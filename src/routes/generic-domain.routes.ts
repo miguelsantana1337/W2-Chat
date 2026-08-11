@@ -37,6 +37,21 @@ const flowUpdateSchema = z.object({
   graph: jsonObjectSchema,
 });
 const publishSchema = z.object({ expectedRevision: z.number().int().positive() });
+const duplicateSchema = z.object({ name: z.string().trim().min(1).max(100).optional() });
+const rollbackSchema = z.object({ expectedRevision: z.number().int().positive(), sourceVersionId: z.uuid() });
+const archiveSchema = z.object({
+  expectedRevision: z.number().int().positive(),
+  activeExecutionPolicy: z.enum(["continue", "cancel"]),
+});
+const simulationSchema = z.object({
+  values: z.record(z.string(), z.unknown()).default({}),
+  inputs: z.array(z.unknown()).max(100).default([]),
+  startedAt: z.iso.datetime({ offset: true }).optional(),
+});
+const templateInstallSchema = z.object({
+  version: z.number().int().positive().optional(),
+  name: z.string().trim().min(1).max(100).optional(),
+});
 const communicationSchema = z.object({
   status: z.enum(["granted", "opted_out", "blocked"]),
   source: z.enum(["manual", "consent_capture", "support_resolution"]),
@@ -205,6 +220,26 @@ export function genericDomainRouter(domain: GenericDomainService) {
     } catch (error) { next(error); }
   });
 
+  router.get("/flows/templates", requireWorkspacePermission("settings.read"), async (_req, res, next) => {
+    try {
+      const context = getAuthContext(res);
+      assertBuilderEnabled(context.membership.workspace.id);
+      res.json({ data: domain.listTemplates() });
+    } catch (error) { next(error); }
+  });
+
+  router.post("/flows/templates/:key/install", requireWorkspacePermission("domain.define"), async (req, res, next) => {
+    try {
+      const input = templateInstallSchema.parse(req.body);
+      const context = getAuthContext(res);
+      assertBuilderEnabled(context.membership.workspace.id);
+      res.status(201).json({ data: await domain.installTemplate({
+        ...input, key: z.string().regex(/^[a-z][a-z0-9_]{1,63}$/).parse(req.params.key),
+        workspaceId: context.membership.workspace.id, actorUserId: context.userId,
+      }) });
+    } catch (error) { next(error); }
+  });
+
   router.get("/flows/:id", requireWorkspacePermission("settings.read"), async (req, res, next) => {
     try {
       const context = getAuthContext(res);
@@ -213,6 +248,59 @@ export function genericDomainRouter(domain: GenericDomainService) {
         context.membership.workspace.id,
         uuidSchema.parse(req.params.id),
       ) });
+    } catch (error) { next(error); }
+  });
+
+  router.get("/flows/:id/versions", requireWorkspacePermission("settings.read"), async (req, res, next) => {
+    try {
+      const context = getAuthContext(res);
+      assertBuilderEnabled(context.membership.workspace.id);
+      res.json({ data: await domain.listFlowHistory(context.membership.workspace.id, uuidSchema.parse(req.params.id)) });
+    } catch (error) { next(error); }
+  });
+
+  router.post("/flows/:id/duplicate", requireWorkspacePermission("domain.define"), async (req, res, next) => {
+    try {
+      const input = duplicateSchema.parse(req.body);
+      const context = getAuthContext(res);
+      assertBuilderEnabled(context.membership.workspace.id);
+      res.status(201).json({ data: await domain.duplicateFlow({
+        ...input, workspaceId: context.membership.workspace.id,
+        flowId: uuidSchema.parse(req.params.id), actorUserId: context.userId,
+      }) });
+    } catch (error) { next(error); }
+  });
+
+  router.post("/flows/:id/rollback", requireWorkspacePermission("domain.define"), async (req, res, next) => {
+    try {
+      const input = rollbackSchema.parse(req.body);
+      const context = getAuthContext(res);
+      assertBuilderEnabled(context.membership.workspace.id);
+      res.json({ data: await domain.rollbackFlow({
+        ...input, workspaceId: context.membership.workspace.id,
+        flowId: uuidSchema.parse(req.params.id), actorUserId: context.userId,
+      }) });
+    } catch (error) { next(error); }
+  });
+
+  router.post("/flows/:id/archive", requireWorkspacePermission("domain.define"), async (req, res, next) => {
+    try {
+      const input = archiveSchema.parse(req.body);
+      const context = getAuthContext(res);
+      assertBuilderEnabled(context.membership.workspace.id);
+      res.json({ data: await domain.archiveFlow({
+        ...input, workspaceId: context.membership.workspace.id,
+        flowId: uuidSchema.parse(req.params.id), actorUserId: context.userId,
+      }) });
+    } catch (error) { next(error); }
+  });
+
+  router.post("/flows/:id/simulations", requireWorkspacePermission("domain.define"), async (req, res, next) => {
+    try {
+      const input = simulationSchema.parse(req.body);
+      const context = getAuthContext(res);
+      assertBuilderEnabled(context.membership.workspace.id);
+      res.json({ data: await domain.simulate(context.membership.workspace.id, uuidSchema.parse(req.params.id), input) });
     } catch (error) { next(error); }
   });
 

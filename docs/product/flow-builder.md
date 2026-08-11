@@ -20,15 +20,43 @@ esperada. Não existe last-write-wins silencioso. Em conflito, o servidor devolv
 o draft atual e a interface permite recarregá-lo ou copiar as mudanças locais.
 Sair com save pendente exibe confirmação e fechar a aba aciona `beforeunload`.
 
-## Validação
+## Validação e publicação
 
 `POST /domain/flows/:id/validate` usa o mesmo validador do publicador. Erros e
 warnings aparecem em texto, focam o bloco correspondente e usam ícone/label além
-da cor. A publicação do Sprint 10 só será liberada quando não houver erro
-bloqueante.
+da cor. Publicar sempre revalida o draft no servidor e exige confirmação da
+`draft_revision` exata. O snapshot publicado é imutável.
+
+O histórico mostra autor, data, hash e origem. Um rollback nunca edita uma versão
+antiga: copia o snapshot escolhido e publica uma nova versão ligada por
+`source_version_id`. Duplicações remapeiam todos os IDs de nós e arestas. Ao
+arquivar, gatilhos são desativados e o operador escolhe explicitamente entre
+deixar execuções ativas concluírem ou cancelá-las com encerramento auditável.
+
+## Templates
+
+A biblioteca inicial possui cinco modelos V1 versionados: comentário para Direct,
+sorteio, lead magnet, cupom e qualificação. O backend valida cada template pelo
+mesmo schema e remapeia IDs antes de criar o draft. Os modelos não contêm perfil,
+link, código promocional ou outra informação comercial inventada.
+
+## Simulação e teste real
+
+O simulador roda o draft em memória, com relógio fixo e respostas ordenadas. Ele
+reutiliza validação, templates e condições do motor, mas não cria contatos,
+execuções, outbox, jobs ou métricas.
+
+O teste real é uma operação diferente e destacada na interface. Exige papel com
+`campaigns.manage`, uma identidade cadastrada em `flow_test_recipients` e uma
+versão publicada. O backend resolve contato, canal e versão a partir da
+autorização; não aceita esses IDs arbitrariamente. Toda execução é persistida com
+`is_test=true`, permitindo sua exclusão dos indicadores de produção.
 
 ## Rollout
 
 A API e a tela exigem `flowBuilder` para o workspace. Durante a alpha, configure
 somente workspaces internos em `FEATURE_FLAGS_JSON`; isso não habilita
 automaticamente `flowRuntime`.
+
+O checklist técnico para abrir a alpha está em
+[`docs/operations/alpha-gate.md`](../operations/alpha-gate.md).

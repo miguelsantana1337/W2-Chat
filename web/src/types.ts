@@ -264,6 +264,7 @@ export interface FlowDraft {
   draft_revision: number;
   created_at: string;
   updated_at: string;
+  archived_at?: string | null;
 }
 
 export interface FlowListItem {
@@ -275,6 +276,50 @@ export interface FlowListItem {
   published_version_id: string | null;
   created_at: string;
   updated_at: string;
+  archived_at?: string | null;
+}
+
+export interface FlowVersionSummary {
+  id: string;
+  flow_id: string;
+  version_number: number;
+  content_hash: string;
+  published_by: string | null;
+  published_at: string;
+  source_version_id: string | null;
+  change_summary: string | null;
+}
+
+export interface FlowTemplateSummary {
+  key: string;
+  version: number;
+  name: string;
+  description: string;
+  triggerTypes: string[];
+  collectedData: string[];
+}
+
+export interface FlowSimulationResult {
+  completed: boolean;
+  boundary: "completed" | "waiting_input" | "waiting_time" | "external_boundary" | "failed";
+  trace: Array<{
+    sequence: number; nodeId: string; nodeType: BuilderNodeType; event: string;
+    port?: string; output?: Record<string, unknown>;
+  }>;
+  state: { variables: Record<string, unknown>; tags: string[]; virtualTime: string; remainingInputs: number };
+  errors: Array<{ code: string; message: string; nodeId?: string }>;
+}
+
+export interface FlowTestRecipient {
+  id: string;
+  contact_id: string;
+  contact_identity_id: string;
+  channel_account_id: string;
+  authorized_at: string;
+  revoked_at: string | null;
+  contacts?: { display_name: string | null } | null;
+  contact_identities?: { username: string | null; external_contact_id: string } | null;
+  channel_accounts?: { username: string | null; connection_status: string } | null;
 }
 
 export interface FlowValidationIssue {

@@ -13,6 +13,35 @@ export class FlowEngineService {
     return this.runtime.start(input);
   }
 
+  listTestRecipients(workspaceId: string) {
+    return this.repository.listTestRecipients(workspaceId);
+  }
+
+  authorizeTestRecipient(input: Parameters<FlowRuntimeRepository["authorizeTestRecipient"]>[0]) {
+    return this.repository.authorizeTestRecipient(input);
+  }
+
+  revokeTestRecipient(input: Parameters<FlowRuntimeRepository["revokeTestRecipient"]>[0]) {
+    return this.repository.revokeTestRecipient(input);
+  }
+
+  async startControlledTest(input: {
+    workspaceId: string;
+    flowId: string;
+    recipientId: string;
+    idempotencyKey: string;
+    initialState?: Record<string, unknown>;
+  }) {
+    const context = await this.repository.controlledTestContext(input.workspaceId, input.flowId, input.recipientId);
+    return this.runtime.start({
+      workspaceId: input.workspaceId,
+      ...context,
+      idempotencyKey: `controlled-test:${input.recipientId}:${input.idempotencyKey}`,
+      initialState: input.initialState ?? {},
+      isTest: true,
+    });
+  }
+
   resume(executionId: string, operationKey?: string) {
     return this.runtime.run(executionId, operationKey);
   }

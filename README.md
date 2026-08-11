@@ -180,8 +180,9 @@ Abra `http://localhost:5173` em desenvolvimento ou a raiz do domínio em produç
 O painel contém:
 
 - **Visão geral:** indicadores, leads recentes e checklist da integração;
-- **Fluxos:** canvas visual, inspetor tipado, autosave por revisão, validação e
-  navegador de variáveis para workspaces com `flowBuilder`;
+- **Fluxos:** canvas visual, inspetor tipado, autosave por revisão, validação,
+  publicação imutável, histórico/rollback, templates, simulador e teste real
+  controlado para workspaces com `flowBuilder`;
 - **Leads:** busca, filtros, ficha completa, visualização do print e mudança manual de status;
 - **Operações:** saúde das filas, dead letters e replay auditado;
 - **Equipe:** memberships, papéis e convites de uso único;

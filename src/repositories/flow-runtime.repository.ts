@@ -54,6 +54,67 @@ export class FlowRuntimeRepository implements FlowRuntimeStore {
     return execution;
   }
 
+  async listTestRecipients(workspaceId: string) {
+    const { data, error } = await this.db.from("flow_test_recipients")
+      .select("id,contact_id,contact_identity_id,channel_account_id,authorized_at,revoked_at,contacts(display_name),contact_identities(username,external_contact_id),channel_accounts(username,connection_status)")
+      .eq("workspace_id", workspaceId).order("authorized_at", { ascending: false });
+    if (error) throw new AppError("Falha ao listar destinatários de teste", 500, "FLOW_TEST_RECIPIENT_QUERY_ERROR", error);
+    return data ?? [];
+  }
+
+  async authorizeTestRecipient(input: { workspaceId: string; contactIdentityId: string; actorUserId: string }) {
+    const { data: identity, error: identityError } = await this.db.from("contact_identities")
+      .select("id,contact_id,channel_account_id")
+      .eq("workspace_id", input.workspaceId).eq("id", input.contactIdentityId).maybeSingle();
+    if (identityError) throw new AppError("Falha ao validar identidade", 500, "FLOW_TEST_RECIPIENT_QUERY_ERROR", identityError);
+    if (!identity) throw new AppError("Identidade não encontrada.", 404, "CONTACT_IDENTITY_NOT_FOUND");
+    const existing = await this.db.from("flow_test_recipients").select("*")
+      .eq("workspace_id", input.workspaceId).eq("contact_identity_id", identity.id)
+      .is("revoked_at", null).maybeSingle();
+    if (existing.error) throw new AppError("Falha ao validar autorização", 500, "FLOW_TEST_RECIPIENT_QUERY_ERROR", existing.error);
+    if (existing.data) return existing.data;
+    const { data, error } = await this.db.from("flow_test_recipients").insert({
+      workspace_id: input.workspaceId,
+      contact_id: identity.contact_id,
+      contact_identity_id: identity.id,
+      channel_account_id: identity.channel_account_id,
+      authorized_by: input.actorUserId,
+    }).select("*").single();
+    if (error) throw new AppError("Falha ao autorizar destinatário", 500, "FLOW_TEST_RECIPIENT_CREATE_ERROR", error);
+    return data;
+  }
+
+  async revokeTestRecipient(input: { workspaceId: string; recipientId: string; actorUserId: string }) {
+    const { data, error } = await this.db.from("flow_test_recipients").update({
+      revoked_at: new Date().toISOString(), revoked_by: input.actorUserId,
+    }).eq("workspace_id", input.workspaceId).eq("id", input.recipientId).is("revoked_at", null)
+      .select("*").maybeSingle();
+    if (error) throw new AppError("Falha ao revogar destinatário", 500, "FLOW_TEST_RECIPIENT_REVOKE_ERROR", error);
+    if (!data) throw new AppError("Autorização ativa não encontrada.", 404, "FLOW_TEST_RECIPIENT_NOT_FOUND");
+    return data;
+  }
+
+  async controlledTestContext(workspaceId: string, flowId: string, recipientId: string) {
+    const [recipientResult, flowResult] = await Promise.all([
+      this.db.from("flow_test_recipients").select("contact_id,channel_account_id")
+        .eq("workspace_id", workspaceId).eq("id", recipientId).is("revoked_at", null).maybeSingle(),
+      this.db.from("flows").select("published_version_id,status")
+        .eq("workspace_id", workspaceId).eq("id", flowId).maybeSingle(),
+    ]);
+    if (recipientResult.error || flowResult.error) {
+      throw new AppError("Falha ao preparar teste real", 500, "FLOW_CONTROLLED_TEST_QUERY_ERROR", recipientResult.error ?? flowResult.error);
+    }
+    if (!recipientResult.data) throw new AppError("Destinatário não está autorizado.", 403, "FLOW_TEST_RECIPIENT_NOT_AUTHORIZED");
+    if (!flowResult.data?.published_version_id || flowResult.data.status === "archived") {
+      throw new AppError("Publique uma versão ativa antes do teste real.", 409, "FLOW_TEST_REQUIRES_PUBLISHED_VERSION");
+    }
+    return {
+      flowVersionId: flowResult.data.published_version_id,
+      contactId: recipientResult.data.contact_id,
+      channelAccountId: recipientResult.data.channel_account_id,
+    };
+  }
+
   async load(executionId: string): Promise<ExecutionBundle> {
     const executionResult = await this.db.from("flow_executions").select("*").eq("id", executionId).maybeSingle();
     if (executionResult.error) throw new AppError("Falha ao carregar execução", 500, "FLOW_EXECUTION_QUERY_ERROR", executionResult.error);

@@ -8,14 +8,12 @@ import { AppError } from "../lib/app-error.js";
 
 const uuid = z.uuid();
 const testStartSchema = z.object({
-  flowVersionId: uuid,
-  contactId: uuid,
-  channelAccountId: uuid,
-  campaignId: uuid.optional(),
-  enrollmentId: uuid.optional(),
+  flowId: uuid,
+  recipientId: uuid,
   idempotencyKey: z.string().trim().min(8).max(200),
   initialState: z.record(z.string(), z.unknown()).default({}),
 });
+const recipientSchema = z.object({ contactIdentityId: uuid });
 const testInputSchema = z.object({
   sourceEventId: uuid,
   value: z.unknown(),
@@ -34,14 +32,40 @@ export function flowRuntimeRouter(engine: FlowEngineService) {
     next();
   });
 
-  router.post("/test", requireWorkspacePermission("domain.define"), async (req, res, next) => {
+  router.get("/test-recipients", requireWorkspacePermission("settings.read"), async (_req, res, next) => {
+    try {
+      const context = getAuthContext(res);
+      res.json({ data: await engine.listTestRecipients(context.membership.workspace.id) });
+    } catch (error) { next(error); }
+  });
+
+  router.post("/test-recipients", requireWorkspacePermission("campaigns.manage"), async (req, res, next) => {
+    try {
+      const input = recipientSchema.parse(req.body);
+      const context = getAuthContext(res);
+      res.status(201).json({ data: await engine.authorizeTestRecipient({
+        ...input, workspaceId: context.membership.workspace.id, actorUserId: context.userId,
+      }) });
+    } catch (error) { next(error); }
+  });
+
+  router.delete("/test-recipients/:id", requireWorkspacePermission("campaigns.manage"), async (req, res, next) => {
+    try {
+      const context = getAuthContext(res);
+      res.json({ data: await engine.revokeTestRecipient({
+        workspaceId: context.membership.workspace.id,
+        recipientId: uuid.parse(req.params.id), actorUserId: context.userId,
+      }) });
+    } catch (error) { next(error); }
+  });
+
+  router.post("/test", requireWorkspacePermission("campaigns.manage"), async (req, res, next) => {
     try {
       const input = testStartSchema.parse(req.body);
       const context = getAuthContext(res);
-      res.status(201).json({ data: await engine.start({
+      res.status(201).json({ data: await engine.startControlledTest({
         ...input,
         workspaceId: context.membership.workspace.id,
-        isTest: true,
       }) });
     } catch (error) { next(error); }
   });

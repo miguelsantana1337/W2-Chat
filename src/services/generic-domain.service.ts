@@ -3,6 +3,10 @@ import type { GenericDomainRepository } from "../repositories/generic-domain.rep
 import type { CommunicationStatus, CustomFieldType } from "../types/generic-domain.js";
 import { validateFlowGraph } from "../flow/graph-schema.js";
 import { resolvePublicEndpoint } from "../flow/safe-webhook.js";
+import { duplicateFlowGraph } from "../flow/graph-copy.js";
+import { FLOW_TEMPLATES, getFlowTemplate } from "../flow/templates.js";
+import { simulateFlow } from "../flow/simulator.js";
+import type { FlowGraphV1 } from "../flow/graph-schema.js";
 
 export function validateDomainFieldValue(
   type: CustomFieldType,
@@ -129,6 +133,73 @@ export class GenericDomainService {
 
   getFlow(workspaceId: string, flowId: string) {
     return this.repository.getFlow(workspaceId, flowId);
+  }
+
+  async listFlowHistory(workspaceId: string, flowId: string) {
+    await this.repository.getFlow(workspaceId, flowId);
+    const versions = await this.repository.listFlowVersions(workspaceId, flowId);
+    return versions.map(({ graph: _graph, ...version }) => version);
+  }
+
+  listTemplates() {
+    return FLOW_TEMPLATES.map(({ graph: _graph, ...template }) => template);
+  }
+
+  async installTemplate(input: {
+    workspaceId: string; key: string; version?: number; name?: string; actorUserId: string;
+  }) {
+    const template = getFlowTemplate(input.key, input.version);
+    if (!template) throw new AppError("Template não encontrado.", 404, "FLOW_TEMPLATE_NOT_FOUND");
+    const validation = validateFlowGraph(template.graph);
+    if (!validation.valid || !validation.graph) {
+      throw new AppError("Template interno inválido.", 500, "FLOW_TEMPLATE_INVALID", { errors: validation.errors });
+    }
+    return this.repository.createFlow({
+      workspaceId: input.workspaceId,
+      name: input.name?.trim() || template.name,
+      description: template.description,
+      graph: duplicateFlowGraph(validation.graph),
+      actorUserId: input.actorUserId,
+    });
+  }
+
+  async duplicateFlow(input: { workspaceId: string; flowId: string; name?: string; actorUserId: string }) {
+    const source = await this.repository.getFlow(input.workspaceId, input.flowId);
+    const validation = validateFlowGraph(source.draft_graph);
+    if (!validation.valid || !validation.graph) {
+      throw new AppError("O fluxo de origem é inválido.", 422, "FLOW_SOURCE_INVALID", { errors: validation.errors });
+    }
+    return this.repository.createFlow({
+      workspaceId: input.workspaceId,
+      name: input.name?.trim() || `${source.name} — cópia`,
+      description: source.description ?? undefined,
+      graph: duplicateFlowGraph(validation.graph),
+      actorUserId: input.actorUserId,
+    });
+  }
+
+  rollbackFlow(input: Parameters<GenericDomainRepository["rollbackFlow"]>[0]) {
+    return this.repository.rollbackFlow(input);
+  }
+
+  archiveFlow(input: Parameters<GenericDomainRepository["archiveFlow"]>[0]) {
+    return this.repository.archiveFlow(input);
+  }
+
+  async simulate(workspaceId: string, flowId: string, input: {
+    values?: Record<string, unknown>; inputs?: unknown[]; startedAt?: string;
+  }) {
+    const [flow, fields] = await Promise.all([
+      this.repository.getFlow(workspaceId, flowId),
+      this.repository.listFieldDefinitions(workspaceId),
+    ]);
+    return simulateFlow({
+      graph: flow.draft_graph as FlowGraphV1,
+      ...input,
+      variableDefinitions: fields.filter((field) => !field.is_archived).map((field) => ({
+        path: `contact.${field.key}`, type: field.type, sensitive: field.is_sensitive,
+      })),
+    });
   }
 
   async builderCatalog(workspaceId: string) {

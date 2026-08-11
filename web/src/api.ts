@@ -24,6 +24,10 @@ import type {
   FlowGraph,
   FlowListItem,
   FlowValidation,
+  FlowVersionSummary,
+  FlowTemplateSummary,
+  FlowSimulationResult,
+  FlowTestRecipient,
 } from "./types";
 
 export class ApiError extends Error {
@@ -275,6 +279,70 @@ export const api = {
   },
   async validateFlow(flowId: string) {
     const response = await request<{ data: FlowValidation }>(`/domain/flows/${flowId}/validate`, { method: "POST" });
+    return response.data;
+  },
+  async publishFlow(flowId: string, expectedRevision: number) {
+    const response = await request<{ data: FlowVersionSummary }>(`/domain/flows/${flowId}/publish`, {
+      method: "POST", body: JSON.stringify({ expectedRevision }),
+    });
+    return response.data;
+  },
+  async flowHistory(flowId: string) {
+    const response = await request<{ data: FlowVersionSummary[] }>(`/domain/flows/${flowId}/versions`);
+    return response.data;
+  },
+  async rollbackFlow(flowId: string, sourceVersionId: string, expectedRevision: number) {
+    const response = await request<{ data: FlowDraft }>(`/domain/flows/${flowId}/rollback`, {
+      method: "POST", body: JSON.stringify({ sourceVersionId, expectedRevision }),
+    });
+    return response.data;
+  },
+  async duplicateFlow(flowId: string, name?: string) {
+    const response = await request<{ data: FlowDraft }>(`/domain/flows/${flowId}/duplicate`, {
+      method: "POST", body: JSON.stringify({ name }),
+    });
+    return response.data;
+  },
+  async archiveFlow(flowId: string, expectedRevision: number, activeExecutionPolicy: "continue" | "cancel") {
+    const response = await request<{ data: FlowDraft }>(`/domain/flows/${flowId}/archive`, {
+      method: "POST", body: JSON.stringify({ expectedRevision, activeExecutionPolicy }),
+    });
+    return response.data;
+  },
+  async flowTemplates() {
+    const response = await request<{ data: FlowTemplateSummary[] }>("/domain/flows/templates");
+    return response.data;
+  },
+  async installFlowTemplate(key: string, version: number) {
+    const response = await request<{ data: FlowDraft }>(`/domain/flows/templates/${encodeURIComponent(key)}/install`, {
+      method: "POST", body: JSON.stringify({ version }),
+    });
+    return response.data;
+  },
+  async simulateFlow(flowId: string, values: Record<string, unknown>, inputs: unknown[]) {
+    const response = await request<{ data: FlowSimulationResult }>(`/domain/flows/${flowId}/simulations`, {
+      method: "POST", body: JSON.stringify({ values, inputs, startedAt: "2026-01-01T00:00:00.000Z" }),
+    });
+    return response.data;
+  },
+  async flowTestRecipients() {
+    const response = await request<{ data: FlowTestRecipient[] }>("/domain/executions/test-recipients");
+    return response.data;
+  },
+  async authorizeFlowTestRecipient(contactIdentityId: string) {
+    const response = await request<{ data: FlowTestRecipient }>("/domain/executions/test-recipients", {
+      method: "POST", body: JSON.stringify({ contactIdentityId }),
+    });
+    return response.data;
+  },
+  async revokeFlowTestRecipient(recipientId: string) {
+    return request<{ data: FlowTestRecipient }>(`/domain/executions/test-recipients/${recipientId}`, { method: "DELETE" });
+  },
+  async startControlledFlowTest(flowId: string, recipientId: string) {
+    const response = await request<{ data: { id: string; is_test: boolean; status: string } }>("/domain/executions/test", {
+      method: "POST",
+      body: JSON.stringify({ flowId, recipientId, idempotencyKey: crypto.randomUUID(), initialState: {} }),
+    });
     return response.data;
   },
   async platformSession() {

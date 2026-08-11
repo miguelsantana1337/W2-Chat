@@ -123,7 +123,7 @@ export class GenericDomainRepository {
 
   async listFlows(workspaceId: string) {
     const { data, error } = await this.db.from("flows")
-      .select("id,name,description,status,draft_revision,published_version_id,created_at,updated_at")
+      .select("id,name,description,status,draft_revision,published_version_id,archived_at,created_at,updated_at")
       .eq("workspace_id", workspaceId).or("system_key.is.null,system_key.neq.legacy_giveaway")
       .order("updated_at", { ascending: false });
     if (error) throw new AppError("Falha ao listar fluxos", 500, "FLOW_QUERY_ERROR", error);
@@ -298,10 +298,12 @@ export class GenericDomainRepository {
     return data as FlowRecord;
   }
 
-  async listFlowVersions(workspaceId: string) {
-    const { data, error } = await this.db.from("flow_versions")
-      .select("id,flow_id,graph,version_number,published_at")
-      .eq("workspace_id", workspaceId).order("published_at", { ascending: false });
+  async listFlowVersions(workspaceId: string, flowId?: string) {
+    let query = this.db.from("flow_versions")
+      .select("id,flow_id,graph,version_number,content_hash,published_by,published_at,source_version_id,change_summary")
+      .eq("workspace_id", workspaceId);
+    if (flowId) query = query.eq("flow_id", flowId);
+    const { data, error } = await query.order("published_at", { ascending: false });
     if (error) throw new AppError("Falha ao listar versões", 500, "FLOW_VERSION_QUERY_ERROR", error);
     return data ?? [];
   }
@@ -365,9 +367,63 @@ export class GenericDomainRepository {
       if (detail.includes("FLOW_IDENTICAL_VERSION_EXISTS")) {
         throw new AppError("Este conteúdo já possui uma versão publicada.", 409, "FLOW_IDENTICAL_VERSION_EXISTS");
       }
+      if (detail.includes("FLOW_IDENTICAL_TO_CURRENT_VERSION")) {
+        throw new AppError("O draft é idêntico à versão atualmente publicada.", 409, "FLOW_IDENTICAL_TO_CURRENT_VERSION");
+      }
       throw new AppError("Falha ao publicar fluxo", 500, "FLOW_PUBLISH_ERROR", error);
     }
     return firstRow(data) as FlowVersionRecord;
+  }
+
+  async rollbackFlow(input: {
+    workspaceId: string;
+    flowId: string;
+    sourceVersionId: string;
+    expectedRevision: number;
+    actorUserId: string;
+  }) {
+    const { data, error } = await this.db.rpc("rollback_flow_version", {
+      p_workspace_id: input.workspaceId,
+      p_flow_id: input.flowId,
+      p_source_version_id: input.sourceVersionId,
+      p_expected_revision: input.expectedRevision,
+      p_actor_user_id: input.actorUserId,
+      p_publish: true,
+    });
+    if (error) {
+      const detail = `${error.message} ${error.details ?? ""}`;
+      if (error.code === "40001" || detail.includes("FLOW_REVISION_CONFLICT")) {
+        const current = await this.getFlow(input.workspaceId, input.flowId);
+        throw new AppError("Revisão de rollback obsoleta.", 409, "FLOW_REVISION_CONFLICT", { current }, true);
+      }
+      if (detail.includes("FLOW_VERSION_NOT_FOUND")) throw new AppError("Versão não encontrada.", 404, "FLOW_VERSION_NOT_FOUND");
+      throw new AppError("Falha ao reverter fluxo", 500, "FLOW_ROLLBACK_ERROR", error);
+    }
+    return firstRow(data) as FlowRecord;
+  }
+
+  async archiveFlow(input: {
+    workspaceId: string;
+    flowId: string;
+    expectedRevision: number;
+    activeExecutionPolicy: "continue" | "cancel";
+    actorUserId: string;
+  }) {
+    const { data, error } = await this.db.rpc("archive_flow", {
+      p_workspace_id: input.workspaceId,
+      p_flow_id: input.flowId,
+      p_expected_revision: input.expectedRevision,
+      p_active_execution_policy: input.activeExecutionPolicy,
+      p_actor_user_id: input.actorUserId,
+    });
+    if (error) {
+      if (error.code === "40001" || `${error.message}`.includes("FLOW_REVISION_CONFLICT")) {
+        const current = await this.getFlow(input.workspaceId, input.flowId);
+        throw new AppError("Revisão de arquivamento obsoleta.", 409, "FLOW_REVISION_CONFLICT", { current }, true);
+      }
+      throw new AppError("Falha ao arquivar fluxo", 500, "FLOW_ARCHIVE_ERROR", error);
+    }
+    return firstRow(data) as FlowRecord;
   }
 
   async createCampaign(input: {
