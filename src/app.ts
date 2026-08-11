@@ -12,6 +12,10 @@ import { metaWebhookRouter, type RawBodyRequest } from "./routes/meta-webhook.ro
 import type { WebhookWorker } from "./services/webhook-worker.js";
 import type { SettingsService } from "./services/settings.service.js";
 import type { MetaClient } from "./services/meta-client.js";
+import type { OutboundDispatcher } from "./services/outbound-dispatcher.js";
+import type { MediaCaptureWorker } from "./services/media-capture-worker.js";
+import type { MediaCaptureRepository } from "./repositories/media-capture.repository.js";
+import type { OperationsRepository } from "./repositories/operations.repository.js";
 import { adminSessionRouter } from "./routes/admin-session.routes.js";
 import { cronRouter } from "./routes/cron.routes.js";
 import { logger } from "./lib/logger.js";
@@ -23,6 +27,10 @@ export interface AppDependencies {
   worker: WebhookWorker;
   settings: SettingsService;
   meta: MetaClient;
+  outbox: OutboundDispatcher;
+  mediaWorker: MediaCaptureWorker;
+  media: MediaCaptureRepository;
+  operations: OperationsRepository;
 }
 
 export function createApp(dependencies: AppDependencies) {
@@ -61,14 +69,29 @@ export function createApp(dependencies: AppDependencies) {
     res.json({ status: "ok", timestamp: new Date().toISOString() });
   });
   app.use("/admin", adminSessionRouter());
-  app.use("/api/cron", cronRouter(dependencies.worker));
+  app.use(
+    "/api/cron",
+    cronRouter(dependencies.worker, dependencies.mediaWorker, dependencies.outbox),
+  );
   app.use(
     "/webhooks/meta",
-    metaWebhookRouter(dependencies.events, dependencies.worker, dependencies.settings),
+    metaWebhookRouter(
+      dependencies.events,
+      dependencies.worker,
+      dependencies.mediaWorker,
+      dependencies.outbox,
+      dependencies.settings,
+    ),
   );
   app.use(
     "/internal",
-    internalRouter(dependencies.leads, dependencies.settings, dependencies.meta),
+    internalRouter(
+      dependencies.leads,
+      dependencies.settings,
+      dependencies.meta,
+      dependencies.media,
+      dependencies.operations,
+    ),
   );
 
   const webDirectory = resolve(process.cwd(), "public");

@@ -20,8 +20,8 @@ export class WebhookRepository {
   async enqueue(events: NewWebhookEvent[]) {
     if (events.length === 0) return;
 
-    const { error } = await this.db.from("webhook_events").upsert(
-      events.map((event) => ({
+    const { error } = await this.db.rpc("enqueue_webhook_events", {
+      p_events: events.map((event) => ({
         provider_event_id: event.providerEventId,
         event_type: event.eventType,
         ig_account_id: event.igAccountId ?? null,
@@ -31,8 +31,7 @@ export class WebhookRepository {
         payload_version: event.payloadVersion,
         payload: event.payload,
       })),
-      { onConflict: "provider_event_id", ignoreDuplicates: true },
-    );
+    });
 
     if (error) {
       throw new AppError("Falha ao persistir webhook", 500, "WEBHOOK_PERSISTENCE_ERROR", error);
@@ -40,7 +39,7 @@ export class WebhookRepository {
   }
 
   async claim(batchSize: number) {
-    const { data, error } = await this.db.rpc("claim_webhook_events", {
+    const { data, error } = await this.db.rpc("claim_webhook_jobs", {
       p_limit: batchSize,
     });
 
@@ -52,15 +51,7 @@ export class WebhookRepository {
   }
 
   async markProcessed(id: string) {
-    const { error } = await this.db
-      .from("webhook_events")
-      .update({
-        status: "processed",
-        processed_at: new Date().toISOString(),
-        locked_at: null,
-        last_error: null,
-      })
-      .eq("id", id);
+    const { error } = await this.db.rpc("complete_webhook_job", { p_event_id: id });
 
     if (error) {
       throw new AppError("Falha ao concluir webhook", 500, "WEBHOOK_UPDATE_ERROR", error);
@@ -103,37 +94,24 @@ export class WebhookRepository {
   }
 
   async markDependencyNotReady(id: string, attempts: number, maxAttempts: number) {
-    const exhausted = attempts >= maxAttempts;
-    const retryDelaySeconds = Math.min(15, 2 ** Math.min(attempts, 4));
-    const { error } = await this.db
-      .from("webhook_events")
-      .update({
-        status: exhausted ? "dead_letter" : "failed",
-        available_at: new Date(Date.now() + retryDelaySeconds * 1_000).toISOString(),
-        locked_at: null,
-        last_error: exhausted
-          ? "dependency_not_ready_exhausted"
-          : "dependency_not_ready",
-      })
-      .eq("id", id);
+    const { error } = await this.db.rpc("fail_webhook_job", {
+      p_event_id: id,
+      p_error: "dependency_not_ready",
+      p_max_attempts: maxAttempts,
+      p_dependency_not_ready: true,
+    });
     if (error) {
       throw new AppError("Falha ao reagendar dependência", 500, "WEBHOOK_UPDATE_ERROR", error);
     }
   }
 
   async markFailed(id: string, errorMessage: string, attempts: number, maxAttempts: number) {
-    const retryDelaySeconds = Math.min(300, 2 ** Math.min(attempts, 8));
-    const availableAt = new Date(Date.now() + retryDelaySeconds * 1_000).toISOString();
-
-    const { error } = await this.db
-      .from("webhook_events")
-      .update({
-        status: attempts >= maxAttempts ? "dead_letter" : "failed",
-        available_at: availableAt,
-        locked_at: null,
-        last_error: errorMessage.slice(0, 2_000),
-      })
-      .eq("id", id);
+    const { error } = await this.db.rpc("fail_webhook_job", {
+      p_event_id: id,
+      p_error: errorMessage.slice(0, 2_000),
+      p_max_attempts: maxAttempts,
+      p_dependency_not_ready: false,
+    });
 
     if (error) {
       throw new AppError("Falha ao registrar erro do webhook", 500, "WEBHOOK_UPDATE_ERROR", error);

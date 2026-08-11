@@ -10,7 +10,6 @@ import { DependencyNotReadyError } from "../lib/dependency-not-ready.js";
 import { LeadRepository } from "../repositories/lead.repository.js";
 import type { WebhookEventRecord } from "../types/domain.js";
 import type { MetaCommentValue, MetaMessagingEvent } from "../types/meta.js";
-import { MetaClient } from "./meta-client.js";
 import { SettingsService } from "./settings.service.js";
 
 interface StoredCommentPayload {
@@ -26,7 +25,6 @@ interface StoredMessagePayload {
 export class ConversationService {
   constructor(
     private readonly leads: LeadRepository,
-    private readonly meta: MetaClient,
     private readonly settings: SettingsService,
   ) {}
 
@@ -85,17 +83,9 @@ export class ConversationService {
       settings.giveawayKeyword,
     );
 
-    try {
-      let recipientId = trigger.recipient_igsid;
-      let messageId = trigger.provider_message_id;
-
-      if (!recipientId || !messageId) {
-        const delivery = await this.meta.sendPrivateReply(commentId, initialMessage);
-        recipientId = delivery.recipient_id;
-        messageId = delivery.message_id;
-        await this.leads.recordCommentDelivery(trigger.id, recipientId, messageId);
-      }
-
+    if (trigger.recipient_igsid && trigger.provider_message_id) {
+      const recipientId = trigger.recipient_igsid;
+      const messageId = trigger.provider_message_id;
       const user = await this.leads.upsertInstagramUser({
         igAccountId: accountId,
         scopedUserId: recipientId,
@@ -116,13 +106,15 @@ export class ConversationService {
         providerMessageId: messageId,
         text: initialMessage,
       });
-    } catch (error) {
-      await this.leads.markCommentFailed(
-        trigger.id,
-        error instanceof Error ? error.message : "Erro desconhecido",
-      );
-      throw error;
+      return;
     }
+
+    await this.leads.queuePrivateReply({
+      triggerId: trigger.id,
+      igAccountId: accountId,
+      commentId,
+      body: initialMessage,
+    });
   }
 
   private async processMessage(payload: StoredMessagePayload) {
@@ -174,13 +166,7 @@ export class ConversationService {
     const existingInbound = await this.leads.getInboundMessage(providerMessageId);
     if (existingInbound?.responded_at) return;
     if (existingInbound?.response_text && existingInbound.response_kind) {
-      await this.respondToInbound(
-        lead.id,
-        providerMessageId,
-        senderId,
-        existingInbound.response_text,
-        existingInbound.response_kind,
-      );
+      await this.leads.ensureInboundResponseQueued(providerMessageId);
       return;
     }
 
@@ -201,13 +187,6 @@ export class ConversationService {
         attachments: images,
         responseText: text,
       });
-      await this.respondToInbound(
-        lead.id,
-        providerMessageId,
-        senderId,
-        text,
-        "acknowledgement",
-      );
       return;
     }
 
@@ -217,13 +196,6 @@ export class ConversationService {
     if (lead.current_step === "proof") {
       const responseText = settings.proofReminderMessage;
       await this.leads.prepareInboundResponse(providerMessageId, responseText, "question");
-      await this.respondToInbound(
-        lead.id,
-        providerMessageId,
-        senderId,
-        responseText,
-        "question",
-      );
       return;
     }
 
@@ -231,13 +203,6 @@ export class ConversationService {
       if (lead.status === "awaiting_validation") {
         const responseText = settings.alreadyReceivedMessage;
         await this.leads.prepareInboundResponse(providerMessageId, responseText, "acknowledgement");
-        await this.respondToInbound(
-          lead.id,
-          providerMessageId,
-          senderId,
-          responseText,
-          "acknowledgement",
-        );
       }
       return;
     }
@@ -248,13 +213,6 @@ export class ConversationService {
     const validation = validateAnswer(definition.key, text);
     if (!validation.valid) {
       await this.leads.prepareInboundResponse(providerMessageId, validation.message, "question");
-      await this.respondToInbound(
-        lead.id,
-        providerMessageId,
-        senderId,
-        validation.message,
-        "question",
-      );
       return;
     }
 
@@ -272,13 +230,6 @@ export class ConversationService {
       responseKind,
     });
 
-    await this.respondToInbound(
-      lead.id,
-      providerMessageId,
-      senderId,
-      nextMessage,
-      responseKind,
-    );
   }
 
   private nextPrompt(
@@ -294,21 +245,4 @@ export class ConversationService {
     return prompts[key];
   }
 
-  private async respondToInbound(
-    leadId: string,
-    inboundMessageId: string,
-    recipientId: string,
-    text: string,
-    kind: "question" | "instructions" | "acknowledgement",
-  ) {
-    const delivery = await this.meta.sendText(recipientId, text);
-    await this.leads.markInboundResponded(inboundMessageId, delivery.message_id);
-    await this.leads.logOutboundMessage({
-      leadId,
-      kind,
-      recipientId,
-      providerMessageId: delivery.message_id,
-      text,
-    });
-  }
 }

@@ -40,7 +40,7 @@ describe("dependência entre Private Reply e mensagem imediata", () => {
       findLeadByUserId: vi.fn().mockResolvedValue(null),
       hasPotentialPendingCommentTrigger: vi.fn().mockResolvedValue(true),
     };
-    const service = new ConversationService(leads as never, {} as never, settings() as never);
+    const service = new ConversationService(leads as never, settings() as never);
 
     await expect(service.process(messageEvent)).rejects.toBeInstanceOf(DependencyNotReadyError);
     expect(leads.hasPotentialPendingCommentTrigger).toHaveBeenCalledWith(
@@ -61,7 +61,7 @@ describe("dependência entre Private Reply e mensagem imediata", () => {
       hasPotentialPendingCommentTrigger: vi.fn().mockResolvedValue(true),
       getInboundMessage: vi.fn().mockResolvedValue({ responded_at: "2026-01-01T00:00:02.000Z" }),
     };
-    const service = new ConversationService(leads as never, {} as never, settings() as never);
+    const service = new ConversationService(leads as never, settings() as never);
 
     await expect(service.process(messageEvent)).rejects.toBeInstanceOf(DependencyNotReadyError);
     await expect(service.process(messageEvent)).resolves.toBeUndefined();
@@ -75,7 +75,7 @@ describe("dependência entre Private Reply e mensagem imediata", () => {
       findLeadByUserId: vi.fn().mockResolvedValue(null),
       hasPotentialPendingCommentTrigger: vi.fn().mockResolvedValue(false),
     };
-    const service = new ConversationService(leads as never, {} as never, settings() as never);
+    const service = new ConversationService(leads as never, settings() as never);
 
     await expect(service.process(messageEvent)).resolves.toBeUndefined();
   });

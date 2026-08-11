@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ArrowRight,
+  Activity,
   BarChart3,
   ChevronRight,
   KeyRound,
@@ -14,13 +15,15 @@ import { api, ApiError } from "./api";
 import { LeadsPage } from "./components/LeadsPage";
 import { OverviewPage } from "./components/OverviewPage";
 import { SettingsPage } from "./components/SettingsPage";
+import { OperationsPage } from "./components/OperationsPage";
 
-type View = "overview" | "leads" | "settings";
+type View = "overview" | "leads" | "operations" | "settings";
 type Toast = { message: string; tone: "success" | "error" } | null;
 
 const navItems = [
   { id: "overview" as const, label: "Visão geral", icon: BarChart3 },
   { id: "leads" as const, label: "Leads", icon: UsersRound },
+  { id: "operations" as const, label: "Operações", icon: Activity },
   { id: "settings" as const, label: "Configuração", icon: Settings2 },
 ];
 
@@ -184,6 +187,7 @@ export function App() {
       <main className="main-content">
         {view === "overview" && <OverviewPage {...pageProps} navigate={navigate} />}
         {view === "leads" && <LeadsPage {...pageProps} />}
+        {view === "operations" && <OperationsPage {...pageProps} />}
         {view === "settings" && <SettingsPage {...pageProps} />}
       </main>
 

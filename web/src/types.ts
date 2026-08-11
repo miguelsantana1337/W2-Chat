@@ -13,8 +13,11 @@ export interface LeadAnswer {
 }
 
 export interface LeadMedia {
+  id: string;
   media_type: string;
-  media_url: string | null;
+  storage_path: string | null;
+  capture_status: "pending" | "processing" | "captured" | "failed" | "dead_letter";
+  capture_error: string | null;
   received_at: string;
 }
 
@@ -50,6 +53,32 @@ export interface LeadsResponse {
 export interface DashboardStats {
   total: number;
   byStatus: Record<LeadStatus, number>;
+}
+
+export type OperationFailureKind = "webhook" | "outbox" | "media";
+
+export interface OperationFailure {
+  id: string;
+  kind: OperationFailureKind;
+  status: string;
+  attempts: number;
+  lastError: string | null;
+  reference: string;
+  createdAt: string;
+  unknownDelivery: boolean;
+}
+
+export interface OperationQueueHealth {
+  queued: number;
+  deadLetters: number;
+  unknownDelivery: number;
+  oldestQueuedAt: string | null;
+}
+
+export interface OperationHealth {
+  webhook: OperationQueueHealth;
+  outbox: OperationQueueHealth;
+  media: OperationQueueHealth;
 }
 
 export interface AdminSettings {
@@ -99,4 +128,3 @@ export const STATUS_LABELS: Record<LeadStatus, string> = {
   rejected: "Rejeitado",
   disqualified: "Desclassificado",
 };
-

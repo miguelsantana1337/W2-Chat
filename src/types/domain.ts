@@ -68,3 +68,25 @@ export interface WebhookEventRecord {
   payload: Record<string, unknown>;
   attempts: number;
 }
+
+export type OutboundCommandType = "private_reply" | "text";
+
+export interface OutboundCommandRecord {
+  id: string;
+  logical_message_key: string;
+  command_type: OutboundCommandType;
+  ig_account_id: string;
+  recipient_id: string | null;
+  comment_id: string | null;
+  body: string;
+  attempts: number;
+}
+
+export interface MediaCaptureJobRecord {
+  id: string;
+  lead_media_id: string;
+  lead_id: string;
+  source_url: string;
+  attachment_index: number;
+  attempts: number;
+}

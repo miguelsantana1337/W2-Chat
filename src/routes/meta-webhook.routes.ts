@@ -5,6 +5,8 @@ import { scheduleBackground } from "../lib/background.js";
 import type { WebhookRepository } from "../repositories/webhook.repository.js";
 import type { WebhookWorker } from "../services/webhook-worker.js";
 import type { SettingsService } from "../services/settings.service.js";
+import type { OutboundDispatcher } from "../services/outbound-dispatcher.js";
+import type { MediaCaptureWorker } from "../services/media-capture-worker.js";
 import { normalizeMetaWebhook } from "../services/webhook-normalizer.js";
 import type { MetaWebhookBody } from "../types/meta.js";
 import { verifyMetaSignature } from "../utils/signature.js";
@@ -16,6 +18,8 @@ export interface RawBodyRequest extends Request {
 export function metaWebhookRouter(
   events: WebhookRepository,
   worker: WebhookWorker,
+  mediaWorker: MediaCaptureWorker,
+  outbox: OutboundDispatcher,
   settingsService: SettingsService,
 ) {
   const router = Router();
@@ -73,7 +77,12 @@ export function metaWebhookRouter(
         );
       }
 
-      scheduleBackground(worker.runUntilIdle());
+      scheduleBackground(
+        worker
+          .runUntilIdle()
+          .then(() => mediaWorker.runUntilIdle())
+          .then(() => outbox.runUntilIdle()),
+      );
       res.status(200).json({ received: true, events: normalizedEvents.length });
     } catch (error) {
       next(error);

@@ -87,6 +87,15 @@ export function LeadsPage({ notify, onUnauthorized }: Props) {
     }
   }
 
+  async function openMedia(mediaId: string) {
+    try {
+      const access = await api.mediaAccess(mediaId);
+      window.open(access.url, "_blank", "noopener,noreferrer");
+    } catch (error) {
+      notify(handleApiError(error, onUnauthorized), "error");
+    }
+  }
+
   return (
     <div className="page page--leads">
       <header className="page-header">
@@ -214,13 +223,25 @@ export function LeadsPage({ notify, onUnauthorized }: Props) {
                   <div className="proof-empty"><ImageIcon size={20} /><span>Nenhuma imagem recebida ainda.</span></div>
                 ) : (
                   <div className="proof-grid">
-                    {selected.lead_media.map((media, index) => media.media_url ? (
-                      <a href={media.media_url} target="_blank" rel="noreferrer" className="proof-image" key={`${media.media_url}-${index}`}>
-                        <img src={media.media_url} alt={`Comprovante ${index + 1}`} />
-                        <span><ExternalLink size={14} /> Abrir original</span>
-                      </a>
+                    {selected.lead_media.map((media, index) => media.capture_status === "captured" ? (
+                      <button
+                        type="button"
+                        className="proof-image proof-image--access"
+                        key={media.id}
+                        onClick={() => openMedia(media.id)}
+                      >
+                        <ImageIcon size={28} />
+                        <span><ExternalLink size={14} /> Abrir comprovante {index + 1}</span>
+                      </button>
                     ) : (
-                      <div className="proof-empty" key={index}><ImageIcon size={20} /><span>Imagem registrada sem URL.</span></div>
+                      <div className="proof-empty" key={media.id}>
+                        <ImageIcon size={20} />
+                        <span>
+                          {media.capture_status === "dead_letter"
+                            ? "Falha ao capturar a imagem. Consulte Operações."
+                            : "Imagem em processamento seguro."}
+                        </span>
+                      </div>
                     ))}
                   </div>
                 )}
@@ -247,4 +268,3 @@ export function LeadsPage({ notify, onUnauthorized }: Props) {
     </div>
   );
 }
-

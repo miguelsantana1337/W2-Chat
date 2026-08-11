@@ -6,6 +6,11 @@
     "src/server.ts": {
       "maxDuration": 60
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/process-webhooks",
+      "schedule": "* * * * *"
+    }
+  ]
 }
-

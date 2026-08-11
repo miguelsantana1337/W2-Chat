@@ -51,6 +51,17 @@ const schema = z.object({
     .min(30)
     .max(300)
     .default(90),
+  OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().min(500).max(60_000).default(3_000),
+  OUTBOX_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(10),
+  OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(30).default(8),
+  MEDIA_POLL_INTERVAL_MS: z.coerce.number().int().min(500).max(60_000).default(3_000),
+  MEDIA_BATCH_SIZE: z.coerce.number().int().min(1).max(50).default(5),
+  MEDIA_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
+  MEDIA_MAX_BYTES: z.coerce.number().int().min(1_024).max(25 * 1024 * 1024).default(10 * 1024 * 1024),
+  MEDIA_DOWNLOAD_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(60_000).default(15_000),
+  MEDIA_ALLOWED_HOST_SUFFIXES: z
+    .string()
+    .default(".fbcdn.net,.fbsbx.com,.cdninstagram.com,lookaside.instagram.com"),
   FEATURE_FLAGS_JSON: z.string().default("{}"),
 });
 
@@ -67,6 +78,9 @@ export const env = {
   ...parsed.data,
   requiredInstagramProfiles: parsed.data.REQUIRED_INSTAGRAM_PROFILES.split(",")
     .map((profile) => profile.trim())
+    .filter(Boolean),
+  mediaAllowedHostSuffixes: parsed.data.MEDIA_ALLOWED_HOST_SUFFIXES.split(",")
+    .map((host) => host.trim().toLowerCase())
     .filter(Boolean),
 };
 

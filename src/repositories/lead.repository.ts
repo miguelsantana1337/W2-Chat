@@ -209,6 +209,34 @@ export class LeadRepository {
     return lead as Lead;
   }
 
+  async queuePrivateReply(input: {
+    triggerId: string;
+    leadId?: string;
+    igAccountId: string;
+    commentId: string;
+    body: string;
+  }) {
+    const { error } = await this.db.rpc("queue_private_reply", {
+      p_trigger_id: input.triggerId,
+      p_lead_id: input.leadId ?? null,
+      p_ig_account_id: input.igAccountId,
+      p_comment_id: input.commentId,
+      p_body: input.body,
+    });
+    if (error) {
+      throw new AppError("Falha ao enfileirar Private Reply", 500, "OUTBOX_QUEUE_ERROR", error);
+    }
+  }
+
+  async ensureInboundResponseQueued(providerMessageId: string) {
+    const { error } = await this.db.rpc("ensure_inbound_response_outbox", {
+      p_provider_message_id: providerMessageId,
+    });
+    if (error) {
+      throw new AppError("Falha ao enfileirar resposta", 500, "OUTBOX_QUEUE_ERROR", error);
+    }
+  }
+
   async getInboundMessage(providerMessageId: string) {
     const { data, error } = await this.db
       .from("inbound_messages")
@@ -254,10 +282,11 @@ export class LeadRepository {
     text: string,
     kind: "question" | "instructions" | "acknowledgement",
   ) {
-    const { error } = await this.db
-      .from("inbound_messages")
-      .update({ response_text: text, response_kind: kind })
-      .eq("provider_message_id", providerMessageId);
+    const { error } = await this.db.rpc("prepare_inbound_response_with_outbox", {
+      p_provider_message_id: providerMessageId,
+      p_response_text: text,
+      p_response_kind: kind,
+    });
     if (error) {
       throw new AppError("Falha ao preparar resposta", 500, "INBOUND_MESSAGE_ERROR", error);
     }
@@ -380,7 +409,7 @@ export class LeadRepository {
     let query = this.db
       .from("leads")
       .select(
-        "*,instagram_users(id,instagram_scoped_user_id,username),lead_answers(question_key,answer,answered_at),lead_media(media_type,media_url,received_at)",
+        "*,instagram_users(id,instagram_scoped_user_id,username),lead_answers(question_key,answer,answered_at),lead_media(id,media_type,storage_path,capture_status,capture_error,received_at)",
         { count: "exact" },
       )
       .order("created_at", { ascending: false })

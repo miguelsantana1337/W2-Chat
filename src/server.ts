@@ -6,26 +6,48 @@ import { logger } from "./lib/logger.js";
 import { supabase } from "./lib/supabase.js";
 import { LeadRepository } from "./repositories/lead.repository.js";
 import { WebhookRepository } from "./repositories/webhook.repository.js";
+import { OutboxRepository } from "./repositories/outbox.repository.js";
+import { MediaCaptureRepository } from "./repositories/media-capture.repository.js";
+import { OperationsRepository } from "./repositories/operations.repository.js";
 import { SettingsRepository } from "./repositories/settings.repository.js";
 import { ConversationService } from "./services/conversation.service.js";
 import { MetaClient } from "./services/meta-client.js";
 import { WebhookWorker } from "./services/webhook-worker.js";
 import { SettingsService } from "./services/settings.service.js";
+import { OutboundDispatcher } from "./services/outbound-dispatcher.js";
+import { MediaCaptureWorker } from "./services/media-capture-worker.js";
 
 const leads = new LeadRepository(supabase);
 const events = new WebhookRepository(supabase);
+const outboxRepository = new OutboxRepository(supabase);
+const media = new MediaCaptureRepository(supabase);
+const operations = new OperationsRepository(supabase);
 const settingsRepository = new SettingsRepository(supabase);
 const settings = new SettingsService(settingsRepository);
 const meta = new MetaClient(settings);
-const conversations = new ConversationService(leads, meta, settings);
+const conversations = new ConversationService(leads, settings);
 const worker = new WebhookWorker(events, conversations);
-const app = createApp({ leads, events, worker, settings, meta });
+const outbox = new OutboundDispatcher(outboxRepository, meta);
+const mediaWorker = new MediaCaptureWorker(media);
+const app = createApp({
+  leads,
+  events,
+  worker,
+  outbox,
+  mediaWorker,
+  media,
+  operations,
+  settings,
+  meta,
+});
 
 if (!process.env.VERCEL) {
   const server = createServer(app);
 
   server.listen(env.PORT, () => {
     worker.start();
+    outbox.start();
+    mediaWorker.start();
     logger.info(
       {
         port: env.PORT,
@@ -39,6 +61,8 @@ if (!process.env.VERCEL) {
   function shutdown(signal: string) {
     logger.info({ signal }, "Encerrando servidor");
     worker.stop();
+    outbox.stop();
+    mediaWorker.stop();
     server.close((error) => {
       if (error) {
         logger.error({ err: error }, "Erro ao encerrar servidor");

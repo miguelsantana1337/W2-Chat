@@ -3,6 +3,8 @@ import { Router } from "express";
 
 import { env } from "../config/env.js";
 import type { WebhookWorker } from "../services/webhook-worker.js";
+import type { OutboundDispatcher } from "../services/outbound-dispatcher.js";
+import type { MediaCaptureWorker } from "../services/media-capture-worker.js";
 
 function validSecret(authorization: string | undefined) {
   if (!env.CRON_SECRET || !authorization?.startsWith("Bearer ")) return false;
@@ -11,7 +13,11 @@ function validSecret(authorization: string | undefined) {
   return received.length === expected.length && timingSafeEqual(received, expected);
 }
 
-export function cronRouter(worker: WebhookWorker) {
+export function cronRouter(
+  worker: WebhookWorker,
+  mediaWorker: MediaCaptureWorker,
+  outbox: OutboundDispatcher,
+) {
   const router = Router();
 
   router.get("/process-webhooks", async (req, res, next) => {
@@ -22,7 +28,9 @@ export function cronRouter(worker: WebhookWorker) {
       }
 
       const processed = await worker.runUntilIdle(50);
-      res.json({ processed, timestamp: new Date().toISOString() });
+      const captured = await mediaWorker.runUntilIdle(50);
+      const sent = await outbox.runUntilIdle(50);
+      res.json({ processed, captured, sent, timestamp: new Date().toISOString() });
     } catch (error) {
       next(error);
     }
@@ -30,4 +38,3 @@ export function cronRouter(worker: WebhookWorker) {
 
   return router;
 }
-

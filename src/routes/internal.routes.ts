@@ -7,6 +7,11 @@ import type { LeadRepository } from "../repositories/lead.repository.js";
 import type { SettingsService } from "../services/settings.service.js";
 import type { MetaClient } from "../services/meta-client.js";
 import { featureFlags } from "../config/runtime-feature-flags.js";
+import type { MediaCaptureRepository } from "../repositories/media-capture.repository.js";
+import type {
+  OperationFailureKind,
+  OperationsRepository,
+} from "../repositories/operations.repository.js";
 
 const listSchema = z.object({
   status: z.enum(LEAD_STATUSES).optional(),
@@ -24,6 +29,16 @@ const statusSchema = z.object({
 const uuidSchema = z.uuid();
 const workspaceDiagnosticSchema = z.object({
   workspaceId: z.string().trim().min(1).max(128).optional(),
+});
+const operationKindSchema = z.enum(["webhook", "outbox", "media"]);
+const operationListSchema = z.object({
+  kind: z.enum(["all", "webhook", "outbox", "media"]).default("all"),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+const replaySchema = z.object({
+  reason: z.string().trim().min(10).max(500),
+  confirm: z.literal(true),
+  forceUnknownDelivery: z.boolean().default(false),
 });
 
 const optionalUrl = z.preprocess(
@@ -66,6 +81,8 @@ export function internalRouter(
   leads: LeadRepository,
   settings: SettingsService,
   meta: MetaClient,
+  media: MediaCaptureRepository,
+  operations: OperationsRepository,
 ) {
   const router = Router();
   router.use(requireInternalApiKey);
@@ -98,9 +115,52 @@ export function internalRouter(
     }
   });
 
+  router.get("/operations/dead-letters", async (req, res, next) => {
+    try {
+      const { kind, limit } = operationListSchema.parse(req.query);
+      res.json({ data: await operations.listFailures(kind, limit) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get("/operations/health", async (_req, res, next) => {
+    try {
+      res.json({ data: await operations.health() });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post("/operations/dead-letters/:kind/:id/replay", async (req, res, next) => {
+    try {
+      const kind = operationKindSchema.parse(req.params.kind) as OperationFailureKind;
+      const id = uuidSchema.parse(req.params.id);
+      const input = replaySchema.parse(req.body);
+      await operations.replay({
+        kind,
+        id,
+        reason: input.reason,
+        forceUnknownDelivery: input.forceUnknownDelivery,
+      });
+      res.status(202).json({ replayScheduled: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.get("/settings", async (_req, res, next) => {
     try {
       res.json({ data: await settings.getAdminSettings() });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get("/media/:id/access", async (req, res, next) => {
+    try {
+      const mediaId = uuidSchema.parse(req.params.id);
+      res.json({ data: await media.createSignedUrl(mediaId) });
     } catch (error) {
       next(error);
     }

@@ -4,6 +4,9 @@ import type {
   LeadsResponse,
   LeadStatus,
   SettingsPayload,
+  OperationFailure,
+  OperationFailureKind,
+  OperationHealth,
 } from "./types";
 
 export class ApiError extends Error {
@@ -67,6 +70,35 @@ export const api = {
       body: JSON.stringify({ status, note, changedBy: "painel" }),
     });
   },
+  async mediaAccess(mediaId: string) {
+    const response = await request<{ data: { url: string; expiresInSeconds: number } }>(
+      `/internal/media/${mediaId}/access`,
+    );
+    return response.data;
+  },
+  async operationFailures(kind: OperationFailureKind | "all" = "all") {
+    const response = await request<{ data: OperationFailure[] }>(
+      `/internal/operations/dead-letters?kind=${encodeURIComponent(kind)}`,
+    );
+    return response.data;
+  },
+  async operationHealth() {
+    const response = await request<{ data: OperationHealth }>("/internal/operations/health");
+    return response.data;
+  },
+  async replayOperation(
+    failure: Pick<OperationFailure, "id" | "kind">,
+    reason: string,
+    forceUnknownDelivery: boolean,
+  ) {
+    return request<{ replayScheduled: boolean }>(
+      `/internal/operations/dead-letters/${failure.kind}/${failure.id}/replay`,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason, confirm: true, forceUnknownDelivery }),
+      },
+    );
+  },
   async settings() {
     const response = await request<{ data: AdminSettings }>("/internal/settings");
     return response.data;
@@ -86,4 +118,3 @@ export const api = {
     return response.data;
   },
 };
-
