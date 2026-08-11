@@ -86,6 +86,13 @@ export function PlatformConsolePage({ onLogout }: Props) {
               <div><dt>Membros</dt><dd>{workspace.health.members}</dd></div>
               <div><dt>Leads</dt><dd>{workspace.health.leads}</dd></div>
               <div><dt>Dead letters</dt><dd>{workspace.health.deadLetters}</dd></div>
+              <div><dt>Conexões degradadas</dt><dd>{workspace.health.degradedConnections}</dd></div>
+              <div><dt>Lag de fila</dt><dd>{workspace.health.lagSeconds}s</dd></div>
+              <div><dt>Retries</dt><dd>{workspace.health.retries}</dd></div>
+              <div><dt>Falhas de envio</dt><dd>{workspace.health.deliveryFailures}</dd></div>
+              <div><dt>Alertas abertos</dt><dd>{workspace.health.openAlerts}</dd></div>
+              <div><dt>Uso (30 dias)</dt><dd>{workspace.health.meteredUnits}</dd></div>
+              <div><dt>Custo estimado</dt><dd>{workspace.health.estimatedCostMicros > 0 ? (workspace.health.estimatedCostMicros / 1_000_000).toFixed(4) : "não calibrado"}</dd></div>
             </dl>
             {identity.role !== "viewer" ? (
               <button

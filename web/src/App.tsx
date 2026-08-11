@@ -24,13 +24,15 @@ import { PlatformConsolePage } from "./components/PlatformConsolePage";
 import { FlowBuilderPage } from "./components/FlowBuilderPage";
 import { InboxPage } from "./components/InboxPage";
 import { AutomationPage } from "./components/AutomationPage";
+import { AnalyticsPage } from "./components/AnalyticsPage";
 import type { AuthSession, WorkspaceMembership, WorkspaceRole } from "./types";
 
-type View = "overview" | "flows" | "automation" | "leads" | "inbox" | "operations" | "members" | "settings";
+type View = "overview" | "analytics" | "flows" | "automation" | "leads" | "inbox" | "operations" | "members" | "settings";
 type Toast = { message: string; tone: "success" | "error" } | null;
 
 const navItems = [
   { id: "overview" as const, label: "Visão geral", icon: BarChart3, roles: null },
+  { id: "analytics" as const, label: "Analytics", icon: Activity, roles: null },
   { id: "flows" as const, label: "Fluxos", icon: Workflow, roles: ["owner", "admin", "builder"] as WorkspaceRole[] },
   { id: "automation" as const, label: "Campanhas", icon: Target, roles: ["owner", "admin"] as WorkspaceRole[] },
   { id: "leads" as const, label: "Contatos", icon: UsersRound, roles: null },
@@ -519,6 +521,7 @@ export function App() {
 
       <main className="main-content">
         {view === "overview" && <OverviewPage {...pageProps} navigate={navigate} />}
+        {view === "analytics" && <AnalyticsPage {...pageProps} role={activeMembership.role} />}
         {view === "flows" && <FlowBuilderPage {...pageProps} />}
         {view === "automation" && <AutomationPage {...pageProps} />}
         {view === "leads" && <ContactsPage {...pageProps} />}

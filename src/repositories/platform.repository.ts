@@ -36,14 +36,29 @@ export class PlatformRepository {
     }
 
     return Promise.all((data ?? []).map(async (workspace) => {
-      const [members, leads, deadLetters] = await Promise.all([
+      const [members, leads, deadLetters, degradedConnections, openAlerts, deliveryFailures, retries, oldestQueuedAt] = await Promise.all([
         this.count("workspace_memberships", workspace.id, ["active"], "status"),
         this.count("leads", workspace.id),
         this.count("webhook_event_jobs", workspace.id, ["dead_letter"], "status"),
+        this.count("channel_accounts", workspace.id, ["degraded","expired","revoked","error"], "connection_status"),
+        this.count("operational_alerts", workspace.id, ["open","acknowledged"], "status"),
+        this.count("outbound_commands", workspace.id, ["failed","dead_letter","unknown_delivery"], "status"),
+        this.countGreaterThan("outbound_commands", workspace.id, "attempts", 1),
+        this.oldestQueuedAt(workspace.id),
       ]);
-      const beta = await this.db.from("beta_pilot_workspaces").select("status,operational_owner_user_id,enabled_at,revoked_at")
-        .eq("workspace_id", workspace.id).maybeSingle();
-      return { ...workspace, health: { members, leads, deadLetters }, beta: beta.data ?? null };
+      const [beta, usage] = await Promise.all([
+        this.db.from("beta_pilot_workspaces").select("status,operational_owner_user_id,enabled_at,revoked_at")
+          .eq("workspace_id", workspace.id).maybeSingle(),
+        this.db.rpc("summarize_workspace_usage", { p_workspace_id: workspace.id,
+          p_from: new Date(Date.now() - 30 * 86_400_000).toISOString(), p_to: new Date().toISOString() }),
+      ]);
+      if (usage.error) throw new AppError("Falha ao calcular uso do workspace", 500, "PLATFORM_USAGE_ERROR", usage.error);
+      const lagSeconds = oldestQueuedAt ? Math.max(0, Math.round((Date.now() - new Date(oldestQueuedAt).getTime()) / 1_000)) : 0;
+      const meteredUnits = (usage.data ?? []).filter((item: { meter_key: string }) => item.meter_key !== "stored_bytes")
+        .reduce((total: number, item: { quantity: number | string }) => total + Number(item.quantity), 0);
+      const estimatedCostMicros = (usage.data ?? []).reduce((total: number, item: { estimated_cost_micros: number | string }) => total + Number(item.estimated_cost_micros), 0);
+      return { ...workspace, health: { members, leads, deadLetters, degradedConnections, openAlerts, deliveryFailures, retries, lagSeconds,
+        meteredUnits, estimatedCostMicros }, beta: beta.data ?? null };
     }));
   }
 
@@ -191,5 +206,20 @@ export class PlatformRepository {
       throw new AppError("Falha ao calcular saúde do workspace", 500, "PLATFORM_HEALTH_ERROR", error);
     }
     return count ?? 0;
+  }
+
+  private async countGreaterThan(table: string, workspaceId: string, column: string, value: number) {
+    const { count, error } = await this.db.from(table).select("id", { count: "exact", head: true })
+      .eq("workspace_id", workspaceId).gt(column, value);
+    if (error) throw new AppError("Falha ao calcular retries", 500, "PLATFORM_HEALTH_ERROR", error);
+    return count ?? 0;
+  }
+
+  private async oldestQueuedAt(workspaceId: string) {
+    const { data, error } = await this.db.from("webhook_event_jobs").select("created_at")
+      .eq("workspace_id", workspaceId).in("status", ["pending","processing","failed"])
+      .order("created_at").limit(1).maybeSingle();
+    if (error) throw new AppError("Falha ao calcular lag", 500, "PLATFORM_HEALTH_ERROR", error);
+    return data?.created_at as string | undefined;
   }
 }

@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(41);
+select plan(46);
 
 select has_column('public', 'leads', 'workspace_id', 'leads: ownership column exists');
 select col_not_null('public', 'leads', 'workspace_id', 'leads: ownership is mandatory');
@@ -15,6 +15,11 @@ select has_table('public', 'trigger_versions', 'automation: immutable trigger ve
 select has_table('public', 'campaign_versions', 'automation: immutable campaign versions exist');
 select has_table('public', 'trigger_routing_decisions', 'automation: routing ledger exists');
 select has_table('public', 'beta_pilot_workspaces', 'beta: controlled workspace registry exists');
+select has_table('public', 'analytics_metric_definitions', 'analytics: semantic dictionary exists');
+select has_table('public', 'analytics_daily_metrics', 'analytics: daily aggregates exist');
+select has_table('public', 'analytics_refresh_jobs', 'analytics: async reconciliation jobs exist');
+select has_table('public', 'usage_ledger', 'usage: idempotent logical units exist');
+select has_table('public', 'operational_alerts', 'operations: alert lifecycle exists');
 select policies_are(
   'public',
   'leads',

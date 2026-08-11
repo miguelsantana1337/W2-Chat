@@ -44,6 +44,9 @@ import type { InboxService } from "./services/inbox.service.js";
 import { inboxRouter } from "./routes/inbox.routes.js";
 import type { AutomationService } from "./services/automation.service.js";
 import { automationRouter } from "./routes/automation.routes.js";
+import type { AnalyticsService } from "./services/analytics.service.js";
+import type { AnalyticsWorker } from "./services/analytics-worker.js";
+import { analyticsRouter } from "./routes/analytics.routes.js";
 
 export interface AppDependencies {
   leads: LeadRepository;
@@ -59,6 +62,8 @@ export interface AppDependencies {
   contactDataJobs: ContactDataJobWorker;
   inbox: InboxService;
   automation: AutomationService;
+  analytics: AnalyticsService;
+  analyticsWorker: AnalyticsWorker;
   meta: MetaClient;
   outbox: OutboundDispatcher;
   mediaWorker: MediaCaptureWorker;
@@ -114,7 +119,7 @@ export function createApp(dependencies: AppDependencies) {
   );
   app.use(
     "/api/cron",
-    cronRouter(dependencies.worker, dependencies.mediaWorker, dependencies.outbox, dependencies.flowJobs, dependencies.contactDataJobs),
+    cronRouter(dependencies.worker, dependencies.mediaWorker, dependencies.outbox, dependencies.flowJobs, dependencies.contactDataJobs, dependencies.analyticsWorker),
   );
   app.use(
     "/webhooks/meta",
@@ -147,6 +152,13 @@ export function createApp(dependencies: AppDependencies) {
     requireUserSession(dependencies.auth),
     requireWorkspaceContext(dependencies.identities),
     flowRuntimeRouter(dependencies.flowEngine),
+  );
+  app.use(
+    "/analytics",
+    requireSameOrigin,
+    requireUserSession(dependencies.auth),
+    requireWorkspaceContext(dependencies.identities),
+    analyticsRouter(dependencies.analytics),
   );
   app.use(
     "/automation",

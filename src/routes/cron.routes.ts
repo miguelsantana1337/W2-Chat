@@ -7,6 +7,7 @@ import type { OutboundDispatcher } from "../services/outbound-dispatcher.js";
 import type { MediaCaptureWorker } from "../services/media-capture-worker.js";
 import type { FlowJobWorker } from "../services/flow-job-worker.js";
 import type { ContactDataJobWorker } from "../services/contact-data-job-worker.js";
+import type { AnalyticsWorker } from "../services/analytics-worker.js";
 
 function validSecret(authorization: string | undefined) {
   if (!env.CRON_SECRET || !authorization?.startsWith("Bearer ")) return false;
@@ -21,6 +22,7 @@ export function cronRouter(
   outbox: OutboundDispatcher,
   flowJobs: FlowJobWorker,
   contactDataJobs: ContactDataJobWorker,
+  analytics: AnalyticsWorker,
 ) {
   const router = Router();
 
@@ -36,7 +38,8 @@ export function cronRouter(
       const sent = await outbox.runUntilIdle(50);
       const flowJobsProcessed = await flowJobs.runUntilIdle(50);
       const contactDataJobsProcessed = await contactDataJobs.runUntilIdle(10);
-      res.json({ processed, captured, sent, flowJobsProcessed, contactDataJobsProcessed, timestamp: new Date().toISOString() });
+      const analyticsJobsProcessed = await analytics.runUntilIdle(5);
+      res.json({ processed, captured, sent, flowJobsProcessed, contactDataJobsProcessed, analyticsJobsProcessed, timestamp: new Date().toISOString() });
     } catch (error) {
       next(error);
     }

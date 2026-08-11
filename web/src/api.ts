@@ -39,6 +39,9 @@ import type {
   AutomationTrigger,
   AutomationCampaign,
   ExecutionDetail,
+  AnalyticsDashboard,
+  UsageSummary,
+  OperationalAlert,
 } from "./types";
 
 export class ApiError extends Error {
@@ -434,6 +437,11 @@ export const api = {
   async transitionAutomationCampaign(campaignId: string, target: "active" | "paused" | "completed" | "archived") { const response = await request<{ data: AutomationCampaign }>(`/automation/campaigns/${campaignId}/transition`, { method: "POST", body: JSON.stringify({ target }) }); return response.data; },
   async executionDetail(executionId: string) { const response = await request<{ data: ExecutionDetail }>(`/automation/executions/${executionId}`); return response.data; },
   async reportBetaFeedback(input: { kind: "feedback" | "incident"; severity: "low" | "medium" | "high" | "critical"; title: string; description: string; productVersion: string }) { return request<{ data: unknown }>("/automation/beta/feedback", { method: "POST", body: JSON.stringify(input) }); },
+  async analyticsFunnel(filters: { from: string; to: string; campaignId?: string; flowId?: string; flowVersionId?: string }) { const search = new URLSearchParams(Object.entries(filters).filter(([, value]) => value).map(([key, value]) => [key, String(value)])); const response = await request<{ data: AnalyticsDashboard }>(`/analytics/funnel?${search}`); return response.data; },
+  async analyticsUsage(from: string, to: string) { const response = await request<{ data: UsageSummary[] }>(`/analytics/usage?from=${from}&to=${to}`); return response.data; },
+  async operationalAlerts() { const response = await request<{ data: OperationalAlert[] }>("/analytics/alerts"); return response.data; },
+  async refreshAnalytics(input: { from: string; to: string; reason: string; requestKey: string }) { const response = await request<{ data: unknown }>("/analytics/refresh", { method: "POST", body: JSON.stringify({ ...input, confirm: true }) }); return response.data; },
+  async transitionOperationalAlert(alertId: string, action: "acknowledge" | "resolve", reason: string) { const response = await request<{ data: OperationalAlert }>(`/analytics/alerts/${alertId}/transition`, { method: "POST", body: JSON.stringify({ action, reason, confirm: true }) }); return response.data; },
   async platformSession() {
     const response = await request<{ data: PlatformIdentity }>("/platform/session");
     return response.data;

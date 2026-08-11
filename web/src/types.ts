@@ -20,7 +20,7 @@ export interface PlatformWorkspace {
   name: string;
   status: WorkspaceSummary["status"];
   created_at: string;
-  health: { members: number; leads: number; deadLetters: number };
+  health: { members: number; leads: number; deadLetters: number; degradedConnections: number; openAlerts: number; deliveryFailures: number; retries: number; lagSeconds: number; meteredUnits: number; estimatedCostMicros: number };
 }
 
 export interface WorkspaceDiagnostics {
@@ -382,6 +382,22 @@ export interface ExecutionDetail {
   execution: Record<string, unknown> & { id: string; status: string; current_node_id: string; wait_reason?: string | null; wake_at?: string | null; failure_code?: string | null };
   events: Array<{ id: string; sequence: number; event_type: string; node_id: string | null; output_summary: Record<string, unknown>; error_code: string | null; occurred_at: string }>;
   jobs: Array<Record<string, unknown>>; outbox: Array<Record<string, unknown>>; routingDecision: Record<string, unknown> | null;
+}
+export interface AnalyticsMetric {
+  key: string; value: number | null; definition: null | { label: string; description: string; unit: string; version: number; dedupe_rule: string };
+}
+export interface AnalyticsDashboard {
+  period: { from: string; to: string; campaignId?: string; flowId?: string; flowVersionId?: string };
+  suppressed: boolean; suppressionThreshold: number; metrics: AnalyticsMetric[]; series: Array<Record<string, unknown>>;
+  mixedVersions: Array<{ flowId: string; versions: string[] }>; timezone: string | null; updatedAt: string | null;
+  reconciliation: null | { divergent: boolean; source_count: number; aggregate_count: number; completed_at: string };
+}
+export interface UsageSummary { meter_key: string; meter_version: number; label: string; unit: string; quantity: number; estimated_cost_micros: number; }
+export interface OperationalAlert {
+  id: string; rule_key: string; severity: "info" | "warning" | "high" | "critical"; status: "open" | "acknowledged" | "resolved";
+  observed_value: number; threshold_value: number; occurrence_count: number; last_seen_at: string;
+  technical_entity_kind: string | null; technical_entity_id: string | null;
+  operational_alert_rules: { title: string; owner_role: string; runbook_path: string; window_seconds: number };
 }
 
 export interface FlowValidationIssue {

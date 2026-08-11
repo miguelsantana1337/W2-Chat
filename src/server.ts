@@ -36,6 +36,9 @@ import { InboxRepository } from "./repositories/inbox.repository.js";
 import { InboxService } from "./services/inbox.service.js";
 import { AutomationRepository } from "./repositories/automation.repository.js";
 import { AutomationService } from "./services/automation.service.js";
+import { AnalyticsRepository } from "./repositories/analytics.repository.js";
+import { AnalyticsService } from "./services/analytics.service.js";
+import { AnalyticsWorker } from "./services/analytics-worker.js";
 
 const leads = new LeadRepository(supabase);
 const events = new WebhookRepository(supabase);
@@ -57,6 +60,9 @@ const protectedWebhooks = new ProtectedWebhookService(integrationCredentials);
 const flowEngine = new FlowEngineService(flowRuntimeRepository, protectedWebhooks);
 const automationRepository = new AutomationRepository(supabase);
 const automation = new AutomationService(automationRepository, domain, genericDomainRepository, flowEngine);
+const analyticsRepository = new AnalyticsRepository(supabase);
+const analytics = new AnalyticsService(analyticsRepository);
+const analyticsWorker = new AnalyticsWorker(analyticsRepository);
 const inboxRepository = new InboxRepository(supabase);
 const inbox = new InboxService(inboxRepository, flowEngine);
 const flowJobs = new FlowJobWorker(flowRuntimeRepository, flowEngine);
@@ -90,6 +96,8 @@ const app = createApp({
   contactDataJobs,
   inbox,
   automation,
+  analytics,
+  analyticsWorker,
   meta,
 });
 
@@ -102,6 +110,7 @@ if (!process.env.VERCEL) {
     mediaWorker.start();
     flowJobs.start();
     contactDataJobs.start();
+    analyticsWorker.start();
     logger.info(
       {
         port: env.PORT,
@@ -119,6 +128,7 @@ if (!process.env.VERCEL) {
     mediaWorker.stop();
     flowJobs.stop();
     contactDataJobs.stop();
+    analyticsWorker.stop();
     server.close((error) => {
       if (error) {
         logger.error({ err: error }, "Erro ao encerrar servidor");

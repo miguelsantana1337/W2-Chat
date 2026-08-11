@@ -1,0 +1,28 @@
+export const OPERATIONAL_RUNBOOKS = {
+  queue_lag: { title: "Fila acima do orçamento", severity: "high", owner: "operations",
+    diagnose: ["Confirme a fila, o evento mais antigo e a taxa de entrada.", "Correlacione jobs, execução e último deploy."],
+    mitigate: ["Preserve a ingestão e reduza consumidores não essenciais.", "Aumente consumidores somente dentro da capacidade aprovada."],
+    rollback: ["Reverta a release se o lag começou no canário e o schema permanece compatível."], escalate: ["Escalone se o orçamento permanecer violado por duas janelas."] },
+  dead_letter: { title: "Dead letter", severity: "high", owner: "operations",
+    diagnose: ["Inspecione código de falha e entidade por correlação.", "Separe falha permanente de dependência recuperável."],
+    mitigate: ["Corrija a causa antes do replay.", "Confirme entrega desconhecida diretamente no provider."],
+    rollback: ["Rollback não substitui replay auditado."], escalate: ["Escalone perda ou duplicação possível imediatamente."] },
+  delivery_failure_rate: { title: "Falha de envio elevada", severity: "high", owner: "integrations",
+    diagnose: ["Compare falhas por código, canal e versão.", "Verifique política, janela e saúde do provider."],
+    mitigate: ["Pause campanhas afetadas sem apagar outbox.", "Não reenvie entrega desconhecida cegamente."],
+    rollback: ["Reverta adapter incompatível mantendo comandos duráveis."], escalate: ["Escalone ao provider com IDs sanitizados."] },
+  token_invalid: { title: "Token inválido", severity: "critical", owner: "integrations",
+    diagnose: ["Confirme status, expiração e permissões sem expor o token."],
+    mitigate: ["Bloqueie novos envios e oriente reconexão OAuth do owner."],
+    rollback: ["Não restaure credencial revogada de histórico."], escalate: ["Trate exposição suspeita como incidente de segurança."] },
+  webhook_degraded: { title: "Webhook degradado", severity: "high", owner: "integrations",
+    diagnose: ["Valide subscription, callback, assinatura e eventos recentes."],
+    mitigate: ["Reinscreva apenas após health check autenticado.", "Mantenha fila e dedupe ativos durante recuperação."],
+    rollback: ["Retorne ao adapter compatível se a regressão veio de release."], escalate: ["Escalone ausência de eventos conhecidos como possível perda."] },
+  usage_anomaly: { title: "Uso anômalo", severity: "warning", owner: "product",
+    diagnose: ["Compare unidade, origem e baseline sem acessar conteúdo."],
+    mitigate: ["Aplique proteção gradual aprovada; não gere cobrança surpresa."],
+    rollback: ["Remova bloqueio protetivo se a medição estiver divergente."], escalate: ["Escalone abuso suspeito para revisão humana."] },
+} as const;
+
+export type OperationalRunbookKey = keyof typeof OPERATIONAL_RUNBOOKS;
