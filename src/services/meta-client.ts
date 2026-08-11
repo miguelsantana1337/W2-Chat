@@ -5,22 +5,22 @@ import { SettingsService } from "./settings.service.js";
 export class MetaClient {
   constructor(private readonly settings: SettingsService) {}
 
-  async sendPrivateReply(commentId: string, text: string) {
-    return this.send({
+  async sendPrivateReply(workspaceId: string, commentId: string, text: string) {
+    return this.send(workspaceId, {
       recipient: { comment_id: commentId },
       message: { text },
     });
   }
 
-  async sendText(recipientId: string, text: string) {
-    return this.send({
+  async sendText(workspaceId: string, recipientId: string, text: string) {
+    return this.send(workspaceId, {
       recipient: { id: recipientId },
       message: { text },
     });
   }
 
-  private async send(body: Record<string, unknown>) {
-    const settings = await this.settings.getRuntimeSettings();
+  private async send(workspaceId: string, body: Record<string, unknown>) {
+    const settings = await this.settings.getRuntimeSettings(workspaceId);
     if (!settings.metaAccessToken || !settings.metaIgAccountId) {
       throw new AppError(
         "Integração Meta ainda não configurada",
@@ -64,8 +64,8 @@ export class MetaClient {
     return responseBody as unknown as MetaSendResponse;
   }
 
-  async testConnection() {
-    const settings = await this.settings.getRuntimeSettings();
+  async testConnection(workspaceId: string) {
+    const settings = await this.settings.getRuntimeSettings(workspaceId);
     if (!settings.metaAccessToken || !settings.metaIgAccountId) {
       throw new AppError("Informe o ID da conta e o access token", 400, "META_NOT_CONFIGURED");
     }

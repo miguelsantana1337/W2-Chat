@@ -33,6 +33,7 @@ export type QuestionKey = (typeof QUESTION_KEYS)[number];
 
 export interface InstagramUser {
   id: string;
+  workspace_id: string;
   ig_account_id: string;
   instagram_scoped_user_id: string;
   username: string | null;
@@ -40,6 +41,7 @@ export interface InstagramUser {
 
 export interface Lead {
   id: string;
+  workspace_id: string;
   instagram_user_id: string;
   source_comment_id: string | null;
   source_media_id: string | null;
@@ -58,6 +60,7 @@ export interface Lead {
 
 export interface WebhookEventRecord {
   id: string;
+  workspace_id: string;
   provider_event_id: string;
   event_type: string;
   ig_account_id: string | null;
@@ -73,6 +76,7 @@ export type OutboundCommandType = "private_reply" | "text";
 
 export interface OutboundCommandRecord {
   id: string;
+  workspace_id: string;
   logical_message_key: string;
   command_type: OutboundCommandType;
   ig_account_id: string;
@@ -84,6 +88,7 @@ export interface OutboundCommandRecord {
 
 export interface MediaCaptureJobRecord {
   id: string;
+  workspace_id: string;
   lead_media_id: string;
   lead_id: string;
   source_url: string;

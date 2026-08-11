@@ -7,6 +7,32 @@ export type LeadStatus =
   | "disqualified";
 
 export type WorkspaceRole = "owner" | "admin" | "builder" | "operator" | "viewer";
+export type PlatformRole = "super_admin" | "support" | "viewer";
+
+export interface PlatformIdentity {
+  userId: string;
+  role: PlatformRole;
+}
+
+export interface PlatformWorkspace {
+  id: string;
+  slug: string;
+  name: string;
+  status: WorkspaceSummary["status"];
+  created_at: string;
+  health: { members: number; leads: number; deadLetters: number };
+}
+
+export interface WorkspaceDiagnostics {
+  workspace: WorkspaceSummary & { created_at: string };
+  aggregate: {
+    leads: number;
+    webhookQueued: number;
+    outboxQueued: number;
+    mediaQueued: number;
+  };
+  grantExpiresAt: string;
+}
 
 export interface WorkspaceSummary {
   id: string;

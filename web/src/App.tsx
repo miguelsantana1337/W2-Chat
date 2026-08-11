@@ -18,6 +18,7 @@ import { OverviewPage } from "./components/OverviewPage";
 import { SettingsPage } from "./components/SettingsPage";
 import { OperationsPage } from "./components/OperationsPage";
 import { MembersPage } from "./components/MembersPage";
+import { PlatformConsolePage } from "./components/PlatformConsolePage";
 import type { AuthSession, WorkspaceMembership, WorkspaceRole } from "./types";
 
 type View = "overview" | "leads" | "operations" | "members" | "settings";
@@ -419,6 +420,9 @@ export function App() {
     );
   }
   if (!session?.authenticated || !session.user) return <Login onSuccess={setSession} />;
+  if (window.location.pathname === "/platform-console") {
+    return <PlatformConsolePage onLogout={logout} />;
+  }
   if (!session.activeWorkspace) {
     return (
       <WorkspaceGate

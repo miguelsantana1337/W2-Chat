@@ -1,0 +1,149 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { AppError } from "../lib/app-error.js";
+
+export type PlatformRole = "super_admin" | "support" | "viewer";
+
+export interface PlatformIdentity {
+  userId: string;
+  role: PlatformRole;
+}
+
+export class PlatformRepository {
+  constructor(private readonly db: SupabaseClient) {}
+
+  async findIdentity(userId: string): Promise<PlatformIdentity | null> {
+    const { data, error } = await this.db
+      .from("platform_admin_users")
+      .select("user_id,role,status")
+      .eq("user_id", userId)
+      .eq("status", "active")
+      .maybeSingle();
+    if (error) {
+      throw new AppError("Falha ao validar acesso W2", 500, "PLATFORM_ACCESS_ERROR", error);
+    }
+    return data ? { userId: data.user_id, role: data.role as PlatformRole } : null;
+  }
+
+  async listWorkspaces() {
+    const { data, error } = await this.db
+      .from("workspaces")
+      .select("id,slug,name,status,created_at")
+      .neq("status", "deleted")
+      .order("created_at", { ascending: false });
+    if (error) {
+      throw new AppError("Falha ao listar workspaces", 500, "PLATFORM_QUERY_ERROR", error);
+    }
+
+    return Promise.all((data ?? []).map(async (workspace) => {
+      const [members, leads, deadLetters] = await Promise.all([
+        this.count("workspace_memberships", workspace.id, ["active"], "status"),
+        this.count("leads", workspace.id),
+        this.count("webhook_event_jobs", workspace.id, ["dead_letter"], "status"),
+      ]);
+      return { ...workspace, health: { members, leads, deadLetters } };
+    }));
+  }
+
+  async grantSupportAccess(input: {
+    actorUserId: string;
+    workspaceId: string;
+    reason: string;
+    expiresAt: string;
+    requestId?: string;
+  }) {
+    const { data, error } = await this.db.rpc("grant_platform_support_access", {
+      p_actor_user_id: input.actorUserId,
+      p_workspace_id: input.workspaceId,
+      p_reason: input.reason,
+      p_expires_at: input.expiresAt,
+      p_request_id: input.requestId ?? null,
+    });
+    if (error) {
+      const details = `${error.message} ${error.details ?? ""}`;
+      if (details.includes("PLATFORM_ACCESS_FORBIDDEN")) {
+        throw new AppError("Seu papel W2 não permite acesso de suporte.", 403, "PLATFORM_FORBIDDEN");
+      }
+      throw new AppError("Falha ao autorizar suporte", 500, "SUPPORT_ACCESS_ERROR", error);
+    }
+    return Array.isArray(data) ? data[0] : data;
+  }
+
+  async getWorkspaceDiagnostics(input: {
+    actorUserId: string;
+    workspaceId: string;
+    grantId: string;
+    requestId?: string;
+  }) {
+    const { data: grant, error: grantError } = await this.db
+      .from("support_access_grants")
+      .select("id,reason,expires_at")
+      .eq("id", input.grantId)
+      .eq("workspace_id", input.workspaceId)
+      .eq("platform_user_id", input.actorUserId)
+      .is("revoked_at", null)
+      .gt("expires_at", new Date().toISOString())
+      .maybeSingle();
+    if (grantError) {
+      throw new AppError("Falha ao validar acesso de suporte", 500, "SUPPORT_ACCESS_ERROR", grantError);
+    }
+    if (!grant) {
+      throw new AppError("Concessão de suporte ausente ou expirada.", 403, "SUPPORT_ACCESS_REQUIRED");
+    }
+
+    const { data: workspace, error } = await this.db
+      .from("workspaces")
+      .select("id,slug,name,status,timezone,locale,created_at")
+      .eq("id", input.workspaceId)
+      .maybeSingle();
+    if (error || !workspace) {
+      throw new AppError("Workspace não encontrado", 404, "WORKSPACE_NOT_FOUND", error);
+    }
+
+    const [leads, webhookQueued, outboxQueued, mediaQueued] = await Promise.all([
+      this.count("leads", input.workspaceId),
+      this.count("webhook_event_jobs", input.workspaceId, ["pending", "processing", "failed"], "status"),
+      this.count("outbound_commands", input.workspaceId, ["pending", "processing", "failed"], "status"),
+      this.count("media_capture_jobs", input.workspaceId, ["pending", "processing", "failed"], "status"),
+    ]);
+
+    const { error: auditError } = await this.db.from("audit_logs").insert({
+      workspace_id: input.workspaceId,
+      actor_user_id: input.actorUserId,
+      actor_type: "platform_admin",
+      action: "support_access.detail_viewed",
+      resource_kind: "workspace",
+      resource_id: input.workspaceId,
+      request_id: input.requestId ?? null,
+      reason: grant.reason,
+      metadata: { grant_id: grant.id },
+    });
+    if (auditError) {
+      throw new AppError("Falha ao auditar acesso de suporte", 500, "SUPPORT_AUDIT_ERROR", auditError);
+    }
+
+    return {
+      workspace,
+      aggregate: { leads, webhookQueued, outboxQueued, mediaQueued },
+      grantExpiresAt: grant.expires_at,
+    };
+  }
+
+  private async count(
+    table: string,
+    workspaceId: string,
+    statuses?: string[],
+    statusColumn?: string,
+  ) {
+    let query = this.db
+      .from(table)
+      .select("*", { count: "exact", head: true })
+      .eq("workspace_id", workspaceId);
+    if (statuses && statusColumn) query = query.in(statusColumn, statuses);
+    const { count, error } = await query;
+    if (error) {
+      throw new AppError("Falha ao calcular saúde do workspace", 500, "PLATFORM_HEALTH_ERROR", error);
+    }
+    return count ?? 0;
+  }
+}

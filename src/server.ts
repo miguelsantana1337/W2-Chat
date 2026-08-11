@@ -18,6 +18,7 @@ import { SettingsService } from "./services/settings.service.js";
 import { OutboundDispatcher } from "./services/outbound-dispatcher.js";
 import { MediaCaptureWorker } from "./services/media-capture-worker.js";
 import { AuthService } from "./services/auth.service.js";
+import { PlatformRepository } from "./repositories/platform.repository.js";
 
 const leads = new LeadRepository(supabase);
 const events = new WebhookRepository(supabase);
@@ -26,6 +27,7 @@ const media = new MediaCaptureRepository(supabase);
 const operations = new OperationsRepository(supabase);
 const identities = new IdentityRepository(supabase);
 const auth = new AuthService(identities, supabase);
+const platform = new PlatformRepository(supabase);
 const settingsRepository = new SettingsRepository(supabase);
 const settings = new SettingsService(settingsRepository);
 const meta = new MetaClient(settings);
@@ -43,6 +45,7 @@ const app = createApp({
   operations,
   identities,
   auth,
+  platform,
   settings,
   meta,
 });

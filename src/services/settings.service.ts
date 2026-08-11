@@ -21,25 +21,29 @@ const DEFAULTS = {
 };
 
 export class SettingsService {
-  private cached?: { value: RuntimeSettings; updatedAt: string | null; expiresAt: number };
+  private readonly cached = new Map<
+    string,
+    { value: RuntimeSettings; updatedAt: string | null; expiresAt: number }
+  >();
 
   constructor(private readonly repository: SettingsRepository) {}
 
-  async getRuntimeSettings() {
-    if (this.cached && this.cached.expiresAt > Date.now()) return this.cached.value;
+  async getRuntimeSettings(workspaceId: string) {
+    const cached = this.cached.get(workspaceId);
+    if (cached && cached.expiresAt > Date.now()) return cached.value;
 
-    const stored = await this.repository.get();
+    const stored = await this.repository.get(workspaceId);
     const value = this.toRuntime(stored);
-    this.cached = {
+    this.cached.set(workspaceId, {
       value,
       updatedAt: stored?.updated_at ?? null,
       expiresAt: Date.now() + 10_000,
-    };
+    });
     return value;
   }
 
-  async getAdminSettings(): Promise<AdminSettings> {
-    const runtime = await this.getRuntimeSettings();
+  async getAdminSettings(workspaceId: string): Promise<AdminSettings> {
+    const runtime = await this.getRuntimeSettings(workspaceId);
     return {
       workspaceName: runtime.workspaceName,
       publicBaseUrl: runtime.publicBaseUrl,
@@ -69,17 +73,19 @@ export class SettingsService {
           runtime.metaVerifyToken &&
           runtime.metaIgAccountId,
       ),
-      updatedAt: this.cached?.updatedAt ?? null,
+      updatedAt: this.cached.get(workspaceId)?.updatedAt ?? null,
     };
   }
 
-  async update(input: SettingsUpdate) {
-    const existing = await this.repository.get();
+  async update(workspaceId: string, input: SettingsUpdate) {
+    const existing = await this.repository.get(workspaceId);
     const current = this.toRuntime(existing);
     const changedFields = this.changedFields(current, input);
 
     const stored = await this.repository.save(
+      workspaceId,
       {
+        workspace_id: workspaceId,
         singleton_key: "default",
         workspace_name: input.workspaceName,
         public_base_url: input.publicBaseUrl || null,
@@ -117,8 +123,28 @@ export class SettingsService {
       changedFields,
     );
 
-    this.cached = undefined;
-    return this.getAdminSettings();
+    this.cached.delete(workspaceId);
+    return this.getAdminSettings(workspaceId);
+  }
+
+  async findWorkspaceIdByInstagramAccount(igAccountId: string) {
+    return this.repository.findWorkspaceIdByInstagramAccount(igAccountId);
+  }
+
+  async getWebhookVerification() {
+    const rows = await this.repository.listWebhookSecrets();
+    const storedAppSecrets = rows.flatMap((row) => {
+      const value = decryptSecret(row.meta_app_secret_encrypted);
+      return value ? [value] : [];
+    });
+    const storedVerifyTokens = rows.flatMap((row) => {
+      const value = decryptSecret(row.meta_verify_token_encrypted);
+      return value ? [value] : [];
+    });
+    return {
+      appSecrets: env.META_APP_SECRET ? [env.META_APP_SECRET] : storedAppSecrets,
+      verifyTokens: env.META_VERIFY_TOKEN ? [env.META_VERIFY_TOKEN] : storedVerifyTokens,
+    };
   }
 
   private encryptedValue(next: string | undefined, stored: string | null | undefined, fallback?: string) {

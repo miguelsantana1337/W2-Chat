@@ -11,6 +11,7 @@ import type {
 } from "../types/domain.js";
 
 interface CommentTriggerInput {
+  workspaceId: string;
   commentId: string;
   igAccountId: string;
   mediaId?: string;
@@ -30,6 +31,7 @@ export class LeadRepository {
   constructor(private readonly db: SupabaseClient) {}
 
   async upsertInstagramUser(input: {
+    workspaceId: string;
     igAccountId: string;
     scopedUserId: string;
     username?: string;
@@ -38,6 +40,7 @@ export class LeadRepository {
       .from("instagram_users")
       .upsert(
         {
+          workspace_id: input.workspaceId,
           ig_account_id: input.igAccountId,
           instagram_scoped_user_id: input.scopedUserId,
           ...(input.username ? { username: input.username } : {}),
@@ -45,7 +48,7 @@ export class LeadRepository {
         },
         { onConflict: "ig_account_id,instagram_scoped_user_id" },
       )
-      .select("id,ig_account_id,instagram_scoped_user_id,username")
+      .select("id,workspace_id,ig_account_id,instagram_scoped_user_id,username")
       .single();
 
     if (error) {
@@ -54,10 +57,11 @@ export class LeadRepository {
     return data as InstagramUser;
   }
 
-  async findLeadByScopedUser(igAccountId: string, scopedUserId: string) {
+  async findLeadByScopedUser(workspaceId: string, igAccountId: string, scopedUserId: string) {
     const { data, error } = await this.db
       .from("leads")
       .select("*,instagram_users!inner(ig_account_id,instagram_scoped_user_id)")
+      .eq("workspace_id", workspaceId)
       .eq("instagram_users.ig_account_id", igAccountId)
       .eq("instagram_users.instagram_scoped_user_id", scopedUserId)
       .maybeSingle();
@@ -69,6 +73,7 @@ export class LeadRepository {
   }
 
   async ensureLead(input: {
+    workspaceId: string;
     instagramUserId: string;
     commentId: string;
     mediaId?: string;
@@ -78,6 +83,7 @@ export class LeadRepository {
       .from("leads")
       .upsert(
         {
+          workspace_id: input.workspaceId,
           instagram_user_id: input.instagramUserId,
           source_comment_id: input.commentId,
           source_media_id: input.mediaId ?? null,
@@ -93,17 +99,18 @@ export class LeadRepository {
     }
     if (data) return data as Lead;
 
-    const existing = await this.findLeadByUserId(input.instagramUserId);
+    const existing = await this.findLeadByUserId(input.workspaceId, input.instagramUserId);
     if (!existing) {
       throw new AppError("Lead não foi localizado após upsert", 500, "LEAD_CREATE_ERROR");
     }
     return existing;
   }
 
-  async findLeadByUserId(instagramUserId: string) {
+  async findLeadByUserId(workspaceId: string, instagramUserId: string) {
     const { data, error } = await this.db
       .from("leads")
       .select("*")
+      .eq("workspace_id", workspaceId)
       .eq("instagram_user_id", instagramUserId)
       .maybeSingle();
 
@@ -113,10 +120,15 @@ export class LeadRepository {
     return data as Lead | null;
   }
 
-  async hasPotentialPendingCommentTrigger(igAccountId: string, scopedUserId: string) {
+  async hasPotentialPendingCommentTrigger(
+    workspaceId: string,
+    igAccountId: string,
+    scopedUserId: string,
+  ) {
     const { data: linked, error: linkedError } = await this.db
       .from("comment_triggers")
       .select("id")
+      .eq("workspace_id", workspaceId)
       .eq("ig_account_id", igAccountId)
       .eq("recipient_igsid", scopedUserId)
       .in("status", ["processing", "sent"])
@@ -135,6 +147,7 @@ export class LeadRepository {
     const { data: pending, error: pendingError } = await this.db
       .from("comment_triggers")
       .select("id")
+      .eq("workspace_id", workspaceId)
       .eq("ig_account_id", igAccountId)
       .eq("status", "processing")
       .is("recipient_igsid", null)
@@ -152,6 +165,7 @@ export class LeadRepository {
   }
 
   async recordAnswer(input: {
+    workspaceId: string;
     leadId: string;
     expectedStep: ConversationStep;
     questionKey: QuestionKey;
@@ -160,7 +174,8 @@ export class LeadRepository {
     responseText: string;
     responseKind: "question" | "instructions";
   }) {
-    const { data, error } = await this.db.rpc("record_lead_answer", {
+    const { data, error } = await this.db.rpc("record_lead_answer_scoped", {
+      p_workspace_id: input.workspaceId,
       p_lead_id: input.leadId,
       p_expected_step: input.expectedStep,
       p_question_key: input.questionKey,
@@ -185,13 +200,15 @@ export class LeadRepository {
   }
 
   async recordProof(input: {
+    workspaceId: string;
     leadId: string;
     expectedStep: ConversationStep;
     providerMessageId: string;
     attachments: Array<{ type: string; url?: string }>;
     responseText: string;
   }) {
-    const { data, error } = await this.db.rpc("record_lead_proof", {
+    const { data, error } = await this.db.rpc("record_lead_proof_scoped", {
+      p_workspace_id: input.workspaceId,
       p_lead_id: input.leadId,
       p_expected_step: input.expectedStep,
       p_provider_message_id: input.providerMessageId,
@@ -210,13 +227,15 @@ export class LeadRepository {
   }
 
   async queuePrivateReply(input: {
+    workspaceId: string;
     triggerId: string;
     leadId?: string;
     igAccountId: string;
     commentId: string;
     body: string;
   }) {
-    const { error } = await this.db.rpc("queue_private_reply", {
+    const { error } = await this.db.rpc("queue_private_reply_scoped", {
+      p_workspace_id: input.workspaceId,
       p_trigger_id: input.triggerId,
       p_lead_id: input.leadId ?? null,
       p_ig_account_id: input.igAccountId,
@@ -228,8 +247,9 @@ export class LeadRepository {
     }
   }
 
-  async ensureInboundResponseQueued(providerMessageId: string) {
-    const { error } = await this.db.rpc("ensure_inbound_response_outbox", {
+  async ensureInboundResponseQueued(workspaceId: string, providerMessageId: string) {
+    const { error } = await this.db.rpc("ensure_inbound_response_outbox_scoped", {
+      p_workspace_id: workspaceId,
       p_provider_message_id: providerMessageId,
     });
     if (error) {
@@ -237,10 +257,11 @@ export class LeadRepository {
     }
   }
 
-  async getInboundMessage(providerMessageId: string) {
+  async getInboundMessage(workspaceId: string, providerMessageId: string) {
     const { data, error } = await this.db
       .from("inbound_messages")
       .select("*")
+      .eq("workspace_id", workspaceId)
       .eq("provider_message_id", providerMessageId)
       .maybeSingle();
     if (error) {
@@ -256,6 +277,7 @@ export class LeadRepository {
   }
 
   async startInboundMessage(input: {
+    workspaceId: string;
     leadId: string;
     providerMessageId: string;
     senderId: string;
@@ -264,6 +286,7 @@ export class LeadRepository {
   }) {
     const { error } = await this.db.from("inbound_messages").upsert(
       {
+        workspace_id: input.workspaceId,
         lead_id: input.leadId,
         provider_message_id: input.providerMessageId,
         sender_igsid: input.senderId,
@@ -278,11 +301,13 @@ export class LeadRepository {
   }
 
   async prepareInboundResponse(
+    workspaceId: string,
     providerMessageId: string,
     text: string,
     kind: "question" | "instructions" | "acknowledgement",
   ) {
-    const { error } = await this.db.rpc("prepare_inbound_response_with_outbox", {
+    const { error } = await this.db.rpc("prepare_inbound_response_with_outbox_scoped", {
+      p_workspace_id: workspaceId,
       p_provider_message_id: providerMessageId,
       p_response_text: text,
       p_response_kind: kind,
@@ -292,13 +317,18 @@ export class LeadRepository {
     }
   }
 
-  async markInboundResponded(providerMessageId: string, responseMessageId: string) {
+  async markInboundResponded(
+    workspaceId: string,
+    providerMessageId: string,
+    responseMessageId: string,
+  ) {
     const { error } = await this.db
       .from("inbound_messages")
       .update({
         response_message_id: responseMessageId,
         responded_at: new Date().toISOString(),
       })
+      .eq("workspace_id", workspaceId)
       .eq("provider_message_id", providerMessageId);
     if (error) {
       throw new AppError("Falha ao concluir mensagem recebida", 500, "INBOUND_MESSAGE_ERROR", error);
@@ -308,6 +338,7 @@ export class LeadRepository {
   async createCommentTrigger(input: CommentTriggerInput) {
     const { error } = await this.db.from("comment_triggers").upsert(
       {
+        workspace_id: input.workspaceId,
         comment_id: input.commentId,
         ig_account_id: input.igAccountId,
         media_id: input.mediaId ?? null,
@@ -320,13 +351,14 @@ export class LeadRepository {
       throw new AppError("Falha ao registrar comentário", 500, "COMMENT_TRIGGER_ERROR", error);
     }
 
-    return this.getCommentTrigger(input.commentId);
+    return this.getCommentTrigger(input.workspaceId, input.commentId);
   }
 
-  async getCommentTrigger(commentId: string) {
+  async getCommentTrigger(workspaceId: string, commentId: string) {
     const { data, error } = await this.db
       .from("comment_triggers")
       .select("id,comment_id,status,recipient_igsid,provider_message_id")
+      .eq("workspace_id", workspaceId)
       .eq("comment_id", commentId)
       .single();
     if (error) {
@@ -335,7 +367,12 @@ export class LeadRepository {
     return data as CommentTrigger;
   }
 
-  async markCommentSent(triggerId: string, recipientId: string, messageId: string) {
+  async markCommentSent(
+    workspaceId: string,
+    triggerId: string,
+    recipientId: string,
+    messageId: string,
+  ) {
     const { error } = await this.db
       .from("comment_triggers")
       .update({
@@ -345,13 +382,19 @@ export class LeadRepository {
         sent_at: new Date().toISOString(),
         last_error: null,
       })
+      .eq("workspace_id", workspaceId)
       .eq("id", triggerId);
     if (error) {
       throw new AppError("Falha ao concluir comentário", 500, "COMMENT_TRIGGER_ERROR", error);
     }
   }
 
-  async recordCommentDelivery(triggerId: string, recipientId: string, messageId: string) {
+  async recordCommentDelivery(
+    workspaceId: string,
+    triggerId: string,
+    recipientId: string,
+    messageId: string,
+  ) {
     const { error } = await this.db
       .from("comment_triggers")
       .update({
@@ -360,26 +403,29 @@ export class LeadRepository {
         sent_at: new Date().toISOString(),
         last_error: null,
       })
+      .eq("workspace_id", workspaceId)
       .eq("id", triggerId);
     if (error) {
       throw new AppError("Falha ao registrar envio do comentário", 500, "COMMENT_TRIGGER_ERROR", error);
     }
   }
 
-  async markCommentIgnored(triggerId: string) {
+  async markCommentIgnored(workspaceId: string, triggerId: string) {
     const { error } = await this.db
       .from("comment_triggers")
       .update({ status: "ignored" })
+      .eq("workspace_id", workspaceId)
       .eq("id", triggerId);
     if (error) {
       throw new AppError("Falha ao ignorar comentário", 500, "COMMENT_TRIGGER_ERROR", error);
     }
   }
 
-  async markCommentFailed(triggerId: string, message: string) {
+  async markCommentFailed(workspaceId: string, triggerId: string, message: string) {
     const { error } = await this.db
       .from("comment_triggers")
       .update({ status: "failed", last_error: message.slice(0, 2_000) })
+      .eq("workspace_id", workspaceId)
       .eq("id", triggerId);
     if (error) {
       throw new AppError("Falha ao registrar erro do comentário", 500, "COMMENT_TRIGGER_ERROR", error);
@@ -387,6 +433,7 @@ export class LeadRepository {
   }
 
   async logOutboundMessage(input: {
+    workspaceId: string;
     leadId?: string;
     kind: "private_reply" | "question" | "instructions" | "acknowledgement";
     recipientId: string;
@@ -394,6 +441,7 @@ export class LeadRepository {
     text: string;
   }) {
     const { error } = await this.db.from("outbound_messages").insert({
+      workspace_id: input.workspaceId,
       lead_id: input.leadId ?? null,
       kind: input.kind,
       recipient_igsid: input.recipientId,
@@ -405,13 +453,17 @@ export class LeadRepository {
     }
   }
 
-  async listLeads(input: { status?: LeadStatus; search?: string; page: number; limit: number }) {
+  async listLeads(
+    workspaceId: string,
+    input: { status?: LeadStatus; search?: string; page: number; limit: number },
+  ) {
     let query = this.db
       .from("leads")
       .select(
         "*,instagram_users(id,instagram_scoped_user_id,username),lead_answers(question_key,answer,answered_at),lead_media(id,media_type,storage_path,capture_status,capture_error,received_at)",
         { count: "exact" },
       )
+      .eq("workspace_id", workspaceId)
       .order("created_at", { ascending: false })
       .range((input.page - 1) * input.limit, input.page * input.limit - 1);
 
@@ -431,6 +483,7 @@ export class LeadRepository {
   }
 
   async changeStatus(input: {
+    workspaceId: string;
     leadId: string;
     status: LeadStatus;
     note?: string;
@@ -439,6 +492,7 @@ export class LeadRepository {
     const { data: current, error: currentError } = await this.db
       .from("leads")
       .select("status")
+      .eq("workspace_id", input.workspaceId)
       .eq("id", input.leadId)
       .maybeSingle();
     if (currentError) {
@@ -451,6 +505,7 @@ export class LeadRepository {
     const { data, error } = await this.db
       .from("leads")
       .update({ status: input.status })
+      .eq("workspace_id", input.workspaceId)
       .eq("id", input.leadId)
       .select("*")
       .single();
@@ -459,6 +514,7 @@ export class LeadRepository {
     }
 
     const { error: historyError } = await this.db.from("lead_status_history").insert({
+      workspace_id: input.workspaceId,
       lead_id: input.leadId,
       previous_status: current.status,
       new_status: input.status,
@@ -472,7 +528,7 @@ export class LeadRepository {
     return data as Lead;
   }
 
-  async getDashboardStats() {
+  async getDashboardStats(workspaceId: string) {
     const statuses: LeadStatus[] = [
       "collecting",
       "awaiting_proof",
@@ -483,6 +539,7 @@ export class LeadRepository {
     ];
     const countFor = async (status?: LeadStatus) => {
       let query = this.db.from("leads").select("id", { count: "exact", head: true });
+      query = query.eq("workspace_id", workspaceId);
       if (status) query = query.eq("status", status);
       const { count, error } = await query;
       if (error) throw new AppError("Falha ao calcular indicadores", 500, "STATS_ERROR", error);

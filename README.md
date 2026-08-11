@@ -68,10 +68,9 @@ O desenvolvimento é executado na ordem desse pacote. O [checklist de App Review
 
 ## 1. Configurar o Supabase
 
-Crie um projeto e execute, nesta ordem, todo o conteúdo das duas migrações no **SQL Editor** do Supabase:
-
-1. [`supabase/migrations/001_initial_schema.sql`](supabase/migrations/001_initial_schema.sql)
-2. [`supabase/migrations/002_admin_settings.sql`](supabase/migrations/002_admin_settings.sql)
+Crie um projeto e aplique todas as migrations de `supabase/migrations` na ordem
+numérica. Antes da `008_tenant_isolation.sql` em uma base com dados, siga o
+[runbook da migração legada](./docs/operations/legacy-tenant-migration.md).
 
 Se estiver usando a Supabase CLI vinculada ao projeto:
 
@@ -88,7 +87,8 @@ A migração cria:
 - fila durável e idempotente de webhooks;
 - funções SQL transacionais para avançar o formulário sem pular etapas em caso de retry;
 - configurações persistidas do painel e auditoria de alterações;
-- RLS habilitado, sem políticas públicas. O backend acessa as tabelas somente com `service_role`.
+- ownership obrigatório por workspace, RLS por membership e Storage privado;
+- console W2 com autorização separada e acesso de suporte temporário/auditado.
 
 Em **Project Settings > API**, copie a URL do projeto e a chave `service_role`. Nunca use essa chave no frontend.
 
@@ -151,6 +151,7 @@ O servidor expõe:
 - `PATCH /internal/leads/:id/status`
 - `GET/PUT /internal/settings`
 - `POST /internal/settings/test-meta`
+- `GET/POST /platform/*` — console W2 separado das memberships de clientes
 
 ## Painel administrativo
 
@@ -165,6 +166,10 @@ O painel contém:
 - **Configuração > Integração Meta:** modo de login, versão, conta, tokens, callback e teste real de credenciais;
 - **Configuração > Campanha:** palavra-chave e perfis obrigatórios;
 - **Configuração > Mensagens:** edição de cada pergunta, instrução e confirmação do fluxo.
+
+O console interno fica em `/platform-console`. Ele requer provisionamento
+explícito em `platform_admin_users`; ser owner ou admin de um workspace não
+concede acesso W2.
 
 Ao trocar `SETTINGS_ENCRYPTION_KEY`, os segredos já armazenados deixam de poder ser descriptografados. Guarde essa chave em um gerenciador de segredos e mantenha backup seguro.
 

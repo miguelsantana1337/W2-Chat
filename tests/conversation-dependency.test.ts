@@ -6,6 +6,7 @@ import type { WebhookEventRecord } from "../src/types/domain.js";
 
 const messageEvent: WebhookEventRecord = {
   id: "00000000-0000-4000-8000-000000000010",
+  workspace_id: "00000000-0000-4000-8000-000000000100",
   provider_event_id: "message:dependency-fixture",
   event_type: "message",
   ig_account_id: "ig-account-fixture",
@@ -44,6 +45,7 @@ describe("dependência entre Private Reply e mensagem imediata", () => {
 
     await expect(service.process(messageEvent)).rejects.toBeInstanceOf(DependencyNotReadyError);
     expect(leads.hasPotentialPendingCommentTrigger).toHaveBeenCalledWith(
+      "00000000-0000-4000-8000-000000000100",
       "ig-account-fixture",
       "ig-user-fixture",
     );
@@ -66,7 +68,10 @@ describe("dependência entre Private Reply e mensagem imediata", () => {
     await expect(service.process(messageEvent)).rejects.toBeInstanceOf(DependencyNotReadyError);
     await expect(service.process(messageEvent)).resolves.toBeUndefined();
     expect(leads.findLeadByUserId).toHaveBeenCalledTimes(2);
-    expect(leads.getInboundMessage).toHaveBeenCalledWith("dependency-fixture");
+    expect(leads.getInboundMessage).toHaveBeenCalledWith(
+      "00000000-0000-4000-8000-000000000100",
+      "dependency-fixture",
+    );
   });
 
   it("ignora com motivo uma mensagem sem lead e sem comentário relacionado", async () => {

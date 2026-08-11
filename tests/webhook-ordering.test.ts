@@ -9,6 +9,7 @@ import type { WebhookEventRecord } from "../src/types/domain.js";
 function event(overrides: Partial<WebhookEventRecord> = {}): WebhookEventRecord {
   return {
     id: "00000000-0000-4000-8000-000000000001",
+    workspace_id: "00000000-0000-4000-8000-000000000100",
     provider_event_id: "message:fixture-001",
     event_type: "message",
     ig_account_id: "ig-account-fixture",
@@ -49,7 +50,7 @@ function storeFor(events: WebhookEventRecord[], lockResult = true) {
         calls.dependency.push(id);
       },
       tryAcquireConversationLock: async () => lockResult,
-      releaseConversationLock: async (_key: string, id: string) => {
+      releaseConversationLock: async (_workspaceId: string, _key: string, id: string) => {
         calls.released.push(id);
       },
       deferForConversationLock: async (id: string) => {

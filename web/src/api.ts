@@ -12,6 +12,9 @@ import type {
   WorkspaceMember,
   WorkspaceInvitation,
   WorkspaceRole,
+  PlatformIdentity,
+  PlatformWorkspace,
+  WorkspaceDiagnostics,
 } from "./types";
 
 export class ApiError extends Error {
@@ -181,6 +184,27 @@ export const api = {
     const response = await request<{ data: { id?: string; username?: string; name?: string } }>(
       "/internal/settings/test-meta",
       { method: "POST" },
+    );
+    return response.data;
+  },
+  async platformSession() {
+    const response = await request<{ data: PlatformIdentity }>("/platform/session");
+    return response.data;
+  },
+  async platformWorkspaces() {
+    const response = await request<{ data: PlatformWorkspace[] }>("/platform/workspaces");
+    return response.data;
+  },
+  async grantPlatformSupportAccess(workspaceId: string, reason: string) {
+    const response = await request<{ data: { id: string; expires_at: string } }>(
+      `/platform/workspaces/${workspaceId}/support-access`,
+      { method: "POST", body: JSON.stringify({ reason, durationMinutes: 60 }) },
+    );
+    return response.data;
+  },
+  async platformDiagnostics(workspaceId: string, grantId: string) {
+    const response = await request<{ data: WorkspaceDiagnostics }>(
+      `/platform/workspaces/${workspaceId}/diagnostics?grantId=${encodeURIComponent(grantId)}`,
     );
     return response.data;
   },

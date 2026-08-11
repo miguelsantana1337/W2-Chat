@@ -7,6 +7,7 @@ import type { OutboundCommandRecord } from "../src/types/domain.js";
 function command(overrides: Partial<OutboundCommandRecord> = {}): OutboundCommandRecord {
   return {
     id: "00000000-0000-4000-8000-000000000020",
+    workspace_id: "00000000-0000-4000-8000-000000000100",
     logical_message_key: "inbound_response:fixture-message",
     command_type: "text",
     ig_account_id: "ig-account-fixture",

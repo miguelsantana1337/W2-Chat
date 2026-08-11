@@ -76,8 +76,16 @@ export class OutboundDispatcher {
   private async dispatch(command: OutboundCommandRecord) {
     try {
       const delivery = command.command_type === "private_reply"
-        ? await this.provider.sendPrivateReply(this.requiredCommentId(command), command.body)
-        : await this.provider.sendText(this.requiredRecipientId(command), command.body);
+        ? await this.provider.sendPrivateReply(
+            command.workspace_id,
+            this.requiredCommentId(command),
+            command.body,
+          )
+        : await this.provider.sendText(
+            command.workspace_id,
+            this.requiredRecipientId(command),
+            command.body,
+          );
 
       await this.commands.markAccepted(
         command.id,
@@ -89,6 +97,7 @@ export class OutboundDispatcher {
           outboxCommandId: command.id,
           logicalMessageKey: command.logical_message_key,
           channelAccountId: command.ig_account_id,
+          workspaceId: command.workspace_id,
           providerMessageId: delivery.message_id,
         },
         "Mensagem da outbox aceita pelo provider",

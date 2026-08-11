@@ -76,6 +76,7 @@ describe("download privado de mídia", () => {
 function mediaJob(): MediaCaptureJobRecord {
   return {
     id: "00000000-0000-4000-8000-000000000030",
+    workspace_id: "00000000-0000-4000-8000-000000000100",
     lead_media_id: "00000000-0000-4000-8000-000000000031",
     lead_id: "00000000-0000-4000-8000-000000000032",
     source_url: "https://scontent.fixture.fbcdn.net/proof.jpg",
@@ -123,7 +124,9 @@ describe("media capture worker", () => {
     }));
 
     expect(await worker.runUntilIdle()).toBe(1);
-    expect(calls.uploads).toEqual([`bootstrap/${job.lead_id}/${job.lead_media_id}.jpg`]);
+    expect(calls.uploads).toEqual([
+      `${job.workspace_id}/${job.lead_id}/${job.lead_media_id}.jpg`,
+    ]);
     expect(calls.captured).toEqual([job.id]);
     expect(calls.failed).toEqual([]);
   });

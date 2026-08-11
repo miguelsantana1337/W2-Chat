@@ -26,15 +26,15 @@ export function metaWebhookRouter(
 
   router.get("/", async (req, res, next) => {
     try {
-      const settings = await settingsService.getRuntimeSettings();
+      const verification = await settingsService.getWebhookVerification();
       const mode = req.query["hub.mode"];
       const token = req.query["hub.verify_token"];
       const challenge = req.query["hub.challenge"];
 
       if (
         mode === "subscribe" &&
-        settings.metaVerifyToken &&
-        token === settings.metaVerifyToken &&
+        typeof token === "string" &&
+        verification.verifyTokens.includes(token) &&
         typeof challenge === "string"
       ) {
         res.status(200).type("text/plain").send(challenge);
@@ -49,14 +49,12 @@ export function metaWebhookRouter(
 
   router.post("/", async (req: RawBodyRequest, res, next) => {
     try {
-      const settings = await settingsService.getRuntimeSettings();
+      const verification = await settingsService.getWebhookVerification();
       if (
-        !settings.metaAppSecret ||
+        verification.appSecrets.length === 0 ||
         (!req.rawBody ||
-          !verifyMetaSignature(
-            req.rawBody,
-            req.header("x-hub-signature-256"),
-            settings.metaAppSecret,
+          !verification.appSecrets.some((secret) =>
+            verifyMetaSignature(req.rawBody!, req.header("x-hub-signature-256"), secret),
           ))
       ) {
         throw new AppError("Assinatura do webhook inválida", 401, "INVALID_META_SIGNATURE");
@@ -64,9 +62,24 @@ export function metaWebhookRouter(
 
       const body = req.body as MetaWebhookBody;
       const normalizedEvents = normalizeMetaWebhook(body);
-      await events.enqueue(normalizedEvents);
-
+      const routedEvents = [];
       for (const event of normalizedEvents) {
+        if (!event.igAccountId) continue;
+        const workspaceId = await settingsService.findWorkspaceIdByInstagramAccount(
+          event.igAccountId,
+        );
+        if (!workspaceId) {
+          req.log.warn(
+            { eventId: event.providerEventId, channelAccountId: event.igAccountId },
+            "Webhook Meta válido ignorado porque a conta não está vinculada",
+          );
+          continue;
+        }
+        routedEvents.push({ ...event, workspaceId });
+      }
+      await events.enqueue(routedEvents);
+
+      for (const event of routedEvents) {
         req.log.info(
           {
             eventId: event.providerEventId,
@@ -83,7 +96,7 @@ export function metaWebhookRouter(
           .then(() => mediaWorker.runUntilIdle())
           .then(() => outbox.runUntilIdle()),
       );
-      res.status(200).json({ received: true, events: normalizedEvents.length });
+      res.status(200).json({ received: true, events: routedEvents.length });
     } catch (error) {
       next(error);
     }

@@ -9,11 +9,12 @@ interface WebhookEventStore {
   markFailed(id: string, errorMessage: string, attempts: number, maxAttempts: number): Promise<void>;
   markDependencyNotReady(id: string, attempts: number, maxAttempts: number): Promise<void>;
   tryAcquireConversationLock(
+    workspaceId: string,
     conversationKey: string,
     ownerId: string,
     ttlSeconds: number,
   ): Promise<boolean>;
-  releaseConversationLock(conversationKey: string, ownerId: string): Promise<void>;
+  releaseConversationLock(workspaceId: string, conversationKey: string, ownerId: string): Promise<void>;
   deferForConversationLock(id: string): Promise<void>;
 }
 
@@ -83,6 +84,7 @@ export class WebhookWorker {
 
   private async processEvent(event: WebhookEventRecord) {
     const acquired = await this.events.tryAcquireConversationLock(
+      event.workspace_id,
       event.conversation_key,
       event.id,
       env.WEBHOOK_CONVERSATION_LOCK_TTL_SECONDS,
@@ -148,7 +150,7 @@ export class WebhookWorker {
       return false;
     } finally {
       try {
-        await this.events.releaseConversationLock(event.conversation_key, event.id);
+        await this.events.releaseConversationLock(event.workspace_id, event.conversation_key, event.id);
       } catch (error) {
         logger.error(
           { err: error, eventId: event.id, conversationKey: event.conversation_key },

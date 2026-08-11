@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 
 import { LEAD_STATUSES } from "../types/domain.js";
-import { requireWorkspacePermission } from "../middleware/user-auth.js";
+import { getAuthContext, requireWorkspacePermission } from "../middleware/user-auth.js";
 import type { LeadRepository } from "../repositories/lead.repository.js";
 import type { SettingsService } from "../services/settings.service.js";
 import type { MetaClient } from "../services/meta-client.js";
@@ -89,7 +89,8 @@ export function internalRouter(
   router.get("/leads", async (req, res, next) => {
     try {
       const query = listSchema.parse(req.query);
-      const result = await leads.listLeads(query);
+      const { workspace } = getAuthContext(res).membership;
+      const result = await leads.listLeads(workspace.id, query);
       res.json(result);
     } catch (error) {
       next(error);
@@ -98,7 +99,8 @@ export function internalRouter(
 
   router.get("/stats", async (_req, res, next) => {
     try {
-      const data = await leads.getDashboardStats();
+      const { workspace } = getAuthContext(res).membership;
+      const data = await leads.getDashboardStats(workspace.id);
       res.json({ data });
     } catch (error) {
       next(error);
@@ -120,7 +122,8 @@ export function internalRouter(
     async (req, res, next) => {
     try {
       const { kind, limit } = operationListSchema.parse(req.query);
-      res.json({ data: await operations.listFailures(kind, limit) });
+      const { workspace } = getAuthContext(res).membership;
+      res.json({ data: await operations.listFailures(workspace.id, kind, limit) });
     } catch (error) {
       next(error);
     }
@@ -132,7 +135,8 @@ export function internalRouter(
     requireWorkspacePermission("operations.read"),
     async (_req, res, next) => {
     try {
-      res.json({ data: await operations.health() });
+      const { workspace } = getAuthContext(res).membership;
+      res.json({ data: await operations.health(workspace.id) });
     } catch (error) {
       next(error);
     }
@@ -147,7 +151,9 @@ export function internalRouter(
       const kind = operationKindSchema.parse(req.params.kind) as OperationFailureKind;
       const id = uuidSchema.parse(req.params.id);
       const input = replaySchema.parse(req.body);
+      const context = getAuthContext(res);
       await operations.replay({
+        workspaceId: context.membership.workspace.id,
         kind,
         id,
         reason: input.reason,
@@ -162,7 +168,8 @@ export function internalRouter(
 
   router.get("/settings", async (_req, res, next) => {
     try {
-      res.json({ data: await settings.getAdminSettings() });
+      const { workspace } = getAuthContext(res).membership;
+      res.json({ data: await settings.getAdminSettings(workspace.id) });
     } catch (error) {
       next(error);
     }
@@ -171,7 +178,8 @@ export function internalRouter(
   router.get("/media/:id/access", async (req, res, next) => {
     try {
       const mediaId = uuidSchema.parse(req.params.id);
-      res.json({ data: await media.createSignedUrl(mediaId) });
+      const { workspace } = getAuthContext(res).membership;
+      res.json({ data: await media.createSignedUrl(workspace.id, mediaId) });
     } catch (error) {
       next(error);
     }
@@ -180,7 +188,8 @@ export function internalRouter(
   router.put("/settings", requireWorkspacePermission("settings.manage"), async (req, res, next) => {
     try {
       const input = settingsSchema.parse(req.body);
-      res.json({ data: await settings.update(input) });
+      const { workspace } = getAuthContext(res).membership;
+      res.json({ data: await settings.update(workspace.id, input) });
     } catch (error) {
       next(error);
     }
@@ -191,7 +200,8 @@ export function internalRouter(
     requireWorkspacePermission("settings.manage"),
     async (_req, res, next) => {
     try {
-      res.json({ data: await meta.testConnection() });
+      const { workspace } = getAuthContext(res).membership;
+      res.json({ data: await meta.testConnection(workspace.id) });
     } catch (error) {
       next(error);
     }
@@ -205,11 +215,13 @@ export function internalRouter(
     try {
       const leadId = uuidSchema.parse(req.params.id);
       const body = statusSchema.parse(req.body);
+      const context = getAuthContext(res);
       const lead = await leads.changeStatus({
+        workspaceId: context.membership.workspace.id,
         leadId,
         status: body.status,
         note: body.note,
-        changedBy: body.changedBy,
+        changedBy: body.changedBy ?? context.userId,
       });
       res.json({ data: lead });
     } catch (error) {

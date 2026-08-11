@@ -56,10 +56,11 @@ export class MediaCaptureRepository {
     }
   }
 
-  async createSignedUrl(mediaId: string, expiresInSeconds = 300) {
+  async createSignedUrl(workspaceId: string, mediaId: string, expiresInSeconds = 300) {
     const { data: media, error } = await this.db
       .from("lead_media")
       .select("storage_path,capture_status")
+      .eq("workspace_id", workspaceId)
       .eq("id", mediaId)
       .maybeSingle();
     if (error) {
@@ -67,6 +68,9 @@ export class MediaCaptureRepository {
     }
     if (!media || media.capture_status !== "captured" || !media.storage_path) {
       throw new AppError("Mídia ainda não está disponível", 404, "MEDIA_NOT_AVAILABLE");
+    }
+    if (!media.storage_path.startsWith(`${workspaceId}/`)) {
+      throw new AppError("Ownership da mídia inválido", 403, "MEDIA_WORKSPACE_MISMATCH");
     }
     const { data, error: signedError } = await this.db.storage
       .from(MediaCaptureRepository.BUCKET)

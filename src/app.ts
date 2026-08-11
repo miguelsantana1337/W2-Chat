@@ -18,12 +18,15 @@ import type { MediaCaptureRepository } from "./repositories/media-capture.reposi
 import type { OperationsRepository } from "./repositories/operations.repository.js";
 import type { IdentityRepository } from "./repositories/identity.repository.js";
 import type { AuthService } from "./services/auth.service.js";
+import type { PlatformRepository } from "./repositories/platform.repository.js";
 import { authRouter } from "./routes/auth.routes.js";
 import { cronRouter } from "./routes/cron.routes.js";
 import { requireUserSession, requireWorkspaceContext } from "./middleware/user-auth.js";
 import { requireSameOrigin } from "./middleware/same-origin.js";
 import { logger } from "./lib/logger.js";
 import { resolveRequestId } from "./lib/request-context.js";
+import { requirePlatformUser } from "./middleware/platform-auth.js";
+import { platformRouter } from "./routes/platform.routes.js";
 
 export interface AppDependencies {
   leads: LeadRepository;
@@ -37,6 +40,7 @@ export interface AppDependencies {
   operations: OperationsRepository;
   identities: IdentityRepository;
   auth: AuthService;
+  platform: PlatformRepository;
 }
 
 export function createApp(dependencies: AppDependencies) {
@@ -90,6 +94,13 @@ export function createApp(dependencies: AppDependencies) {
     ),
   );
   app.use(
+    "/platform",
+    requireSameOrigin,
+    requireUserSession(dependencies.auth),
+    requirePlatformUser(dependencies.platform),
+    platformRouter(dependencies.platform),
+  );
+  app.use(
     "/internal",
     requireSameOrigin,
     requireUserSession(dependencies.auth),
@@ -107,7 +118,7 @@ export function createApp(dependencies: AppDependencies) {
   const webIndex = resolve(webDirectory, "index.html");
   if (existsSync(webIndex)) {
     app.use(express.static(webDirectory, { index: false, maxAge: "1h" }));
-    app.get(/^(?!\/(?:health|webhooks|internal|auth)(?:\/|$)).*/, (_req, res) => {
+    app.get(/^(?!\/(?:health|webhooks|internal|auth|platform)(?:\/|$)).*/, (_req, res) => {
       res.sendFile(webIndex);
     });
   }

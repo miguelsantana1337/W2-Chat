@@ -4,6 +4,7 @@ import { AppError } from "../lib/app-error.js";
 import type { WebhookEventRecord } from "../types/domain.js";
 
 export interface NewWebhookEvent {
+  workspaceId: string;
   providerEventId: string;
   eventType: string;
   igAccountId?: string;
@@ -22,6 +23,7 @@ export class WebhookRepository {
 
     const { error } = await this.db.rpc("enqueue_webhook_events", {
       p_events: events.map((event) => ({
+        workspace_id: event.workspaceId,
         provider_event_id: event.providerEventId,
         event_type: event.eventType,
         ig_account_id: event.igAccountId ?? null,
@@ -59,11 +61,13 @@ export class WebhookRepository {
   }
 
   async tryAcquireConversationLock(
+    workspaceId: string,
     conversationKey: string,
     ownerId: string,
     ttlSeconds: number,
   ) {
     const { data, error } = await this.db.rpc("try_acquire_conversation_lock", {
+      p_workspace_id: workspaceId,
       p_conversation_key: conversationKey,
       p_owner_id: ownerId,
       p_ttl_seconds: ttlSeconds,
@@ -74,8 +78,9 @@ export class WebhookRepository {
     return data === true;
   }
 
-  async releaseConversationLock(conversationKey: string, ownerId: string) {
+  async releaseConversationLock(workspaceId: string, conversationKey: string, ownerId: string) {
     const { error } = await this.db.rpc("release_conversation_lock", {
+      p_workspace_id: workspaceId,
       p_conversation_key: conversationKey,
       p_owner_id: ownerId,
     });

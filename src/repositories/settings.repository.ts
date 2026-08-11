@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { AppError } from "../lib/app-error.js";
 
 export interface StoredSettings {
+  workspace_id: string;
   singleton_key: "default";
   workspace_name: string;
   public_base_url: string | null;
@@ -34,10 +35,11 @@ export type StoredSettingsWrite = Omit<StoredSettings, "created_at" | "updated_a
 export class SettingsRepository {
   constructor(private readonly db: SupabaseClient) {}
 
-  async get() {
+  async get(workspaceId: string) {
     const { data, error } = await this.db
       .from("app_settings")
       .select("*")
+      .eq("workspace_id", workspaceId)
       .eq("singleton_key", "default")
       .maybeSingle();
     if (error) {
@@ -46,10 +48,10 @@ export class SettingsRepository {
     return data as StoredSettings | null;
   }
 
-  async save(settings: StoredSettingsWrite, changedFields: string[]) {
+  async save(workspaceId: string, settings: StoredSettingsWrite, changedFields: string[]) {
     const { data, error } = await this.db
       .from("app_settings")
-      .upsert(settings, { onConflict: "singleton_key" })
+      .upsert({ ...settings, workspace_id: workspaceId }, { onConflict: "workspace_id,singleton_key" })
       .select("*")
       .single();
     if (error) {
@@ -58,6 +60,7 @@ export class SettingsRepository {
 
     if (changedFields.length > 0) {
       const { error: auditError } = await this.db.from("settings_audit_log").insert({
+        workspace_id: workspaceId,
         changed_fields: changedFields,
         changed_by: "admin_panel",
       });
@@ -72,5 +75,28 @@ export class SettingsRepository {
     }
 
     return data as StoredSettings;
+  }
+
+  async findWorkspaceIdByInstagramAccount(igAccountId: string) {
+    const { data, error } = await this.db
+      .from("app_settings")
+      .select("workspace_id")
+      .eq("meta_ig_account_id", igAccountId)
+      .maybeSingle();
+    if (error) {
+      throw new AppError("Falha ao resolver conta Meta", 500, "META_ROUTE_QUERY_ERROR", error);
+    }
+    return typeof data?.workspace_id === "string" ? data.workspace_id : null;
+  }
+
+  async listWebhookSecrets() {
+    const { data, error } = await this.db
+      .from("app_settings")
+      .select("workspace_id,meta_app_secret_encrypted,meta_verify_token_encrypted")
+      .not("meta_ig_account_id", "is", null);
+    if (error) {
+      throw new AppError("Falha ao carregar configuração de webhook", 500, "SETTINGS_QUERY_ERROR", error);
+    }
+    return data ?? [];
   }
 }

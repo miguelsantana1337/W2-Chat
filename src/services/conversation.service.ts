@@ -30,20 +30,20 @@ export class ConversationService {
 
   async process(event: WebhookEventRecord) {
     if (event.event_type === "comment") {
-      await this.processComment(event.payload as StoredCommentPayload);
+      await this.processComment(event.workspace_id, event.payload as StoredCommentPayload);
       return;
     }
 
     if (event.event_type === "message") {
-      await this.processMessage(event.payload as StoredMessagePayload);
+      await this.processMessage(event.workspace_id, event.payload as StoredMessagePayload);
       return;
     }
 
     logger.debug({ eventType: event.event_type }, "Webhook ignorado por não fazer parte do fluxo");
   }
 
-  private async processComment(payload: StoredCommentPayload) {
-    const settings = await this.settings.getRuntimeSettings();
+  private async processComment(workspaceId: string, payload: StoredCommentPayload) {
+    const settings = await this.settings.getRuntimeSettings(workspaceId);
     if (!settings.metaIgAccountId) {
       throw new AppError("Conta do Instagram não configurada", 503, "META_NOT_CONFIGURED");
     }
@@ -61,6 +61,7 @@ export class ConversationService {
     }
 
     const trigger = await this.leads.createCommentTrigger({
+      workspaceId,
       commentId,
       igAccountId: accountId,
       mediaId: comment.media?.id,
@@ -71,9 +72,13 @@ export class ConversationService {
     if (trigger.status === "sent" || trigger.status === "ignored") return;
 
     if (comment.from?.id) {
-      const existingLead = await this.leads.findLeadByScopedUser(accountId, comment.from.id);
+      const existingLead = await this.leads.findLeadByScopedUser(
+        workspaceId,
+        accountId,
+        comment.from.id,
+      );
       if (existingLead) {
-        await this.leads.markCommentIgnored(trigger.id);
+        await this.leads.markCommentIgnored(workspaceId, trigger.id);
         return;
       }
     }
@@ -87,19 +92,22 @@ export class ConversationService {
       const recipientId = trigger.recipient_igsid;
       const messageId = trigger.provider_message_id;
       const user = await this.leads.upsertInstagramUser({
+        workspaceId,
         igAccountId: accountId,
         scopedUserId: recipientId,
         username: comment.from?.username,
       });
       const lead = await this.leads.ensureLead({
+        workspaceId,
         instagramUserId: user.id,
         commentId,
         mediaId: comment.media?.id,
         keyword: settings.giveawayKeyword,
       });
 
-      await this.leads.markCommentSent(trigger.id, recipientId, messageId);
+      await this.leads.markCommentSent(workspaceId, trigger.id, recipientId, messageId);
       await this.leads.logOutboundMessage({
+        workspaceId,
         leadId: lead.id,
         kind: "private_reply",
         recipientId,
@@ -110,6 +118,7 @@ export class ConversationService {
     }
 
     await this.leads.queuePrivateReply({
+      workspaceId,
       triggerId: trigger.id,
       igAccountId: accountId,
       commentId,
@@ -117,8 +126,8 @@ export class ConversationService {
     });
   }
 
-  private async processMessage(payload: StoredMessagePayload) {
-    const settings = await this.settings.getRuntimeSettings();
+  private async processMessage(workspaceId: string, payload: StoredMessagePayload) {
+    const settings = await this.settings.getRuntimeSettings(workspaceId);
     if (!settings.metaIgAccountId) {
       throw new AppError("Conta do Instagram não configurada", 503, "META_NOT_CONFIGURED");
     }
@@ -140,12 +149,13 @@ export class ConversationService {
     }
 
     const user = await this.leads.upsertInstagramUser({
+      workspaceId,
       igAccountId: accountId,
       scopedUserId: senderId,
     });
-    const lead = await this.leads.findLeadByUserId(user.id);
+    const lead = await this.leads.findLeadByUserId(workspaceId, user.id);
     if (!lead) {
-      if (await this.leads.hasPotentialPendingCommentTrigger(accountId, senderId)) {
+      if (await this.leads.hasPotentialPendingCommentTrigger(workspaceId, accountId, senderId)) {
         throw new DependencyNotReadyError();
       }
       logger.info(
@@ -163,14 +173,15 @@ export class ConversationService {
         url: attachment.payload?.url,
       }));
 
-    const existingInbound = await this.leads.getInboundMessage(providerMessageId);
+    const existingInbound = await this.leads.getInboundMessage(workspaceId, providerMessageId);
     if (existingInbound?.responded_at) return;
     if (existingInbound?.response_text && existingInbound.response_kind) {
-      await this.leads.ensureInboundResponseQueued(providerMessageId);
+      await this.leads.ensureInboundResponseQueued(workspaceId, providerMessageId);
       return;
     }
 
     await this.leads.startInboundMessage({
+      workspaceId,
       leadId: lead.id,
       providerMessageId,
       senderId,
@@ -181,6 +192,7 @@ export class ConversationService {
     if (images.length > 0) {
       const text = settings.proofReceivedMessage;
       await this.leads.recordProof({
+        workspaceId,
         leadId: lead.id,
         expectedStep: "proof",
         providerMessageId,
@@ -195,14 +207,19 @@ export class ConversationService {
 
     if (lead.current_step === "proof") {
       const responseText = settings.proofReminderMessage;
-      await this.leads.prepareInboundResponse(providerMessageId, responseText, "question");
+      await this.leads.prepareInboundResponse(workspaceId, providerMessageId, responseText, "question");
       return;
     }
 
     if (lead.current_step === "complete") {
       if (lead.status === "awaiting_validation") {
         const responseText = settings.alreadyReceivedMessage;
-        await this.leads.prepareInboundResponse(providerMessageId, responseText, "acknowledgement");
+        await this.leads.prepareInboundResponse(
+          workspaceId,
+          providerMessageId,
+          responseText,
+          "acknowledgement",
+        );
       }
       return;
     }
@@ -212,7 +229,12 @@ export class ConversationService {
 
     const validation = validateAnswer(definition.key, text);
     if (!validation.valid) {
-      await this.leads.prepareInboundResponse(providerMessageId, validation.message, "question");
+      await this.leads.prepareInboundResponse(
+        workspaceId,
+        providerMessageId,
+        validation.message,
+        "question",
+      );
       return;
     }
 
@@ -221,6 +243,7 @@ export class ConversationService {
       : this.nextPrompt(definition.key, settings);
     const responseKind = definition.key === "gift_recipient" ? "instructions" : "question";
     await this.leads.recordAnswer({
+      workspaceId,
       leadId: lead.id,
       expectedStep: lead.current_step,
       questionKey: definition.key,

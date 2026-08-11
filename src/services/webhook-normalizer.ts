@@ -4,6 +4,7 @@ import type { NewWebhookEvent } from "../repositories/webhook.repository.js";
 import type { MetaWebhookBody } from "../types/meta.js";
 
 export const NORMALIZED_WEBHOOK_VERSION = 1;
+export type NormalizedWebhookEvent = Omit<NewWebhookEvent, "workspaceId">;
 
 function hash(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -26,8 +27,11 @@ function conversationKey(accountId: string | undefined, contactId: string | unde
   return `${accountId ?? "unknown-account"}:${contactId ?? `event:${fallback}`}`;
 }
 
-export function normalizeMetaWebhook(body: MetaWebhookBody, receivedAt = new Date()): NewWebhookEvent[] {
-  const events: NewWebhookEvent[] = [];
+export function normalizeMetaWebhook(
+  body: MetaWebhookBody,
+  receivedAt = new Date(),
+): NormalizedWebhookEvent[] {
+  const events: NormalizedWebhookEvent[] = [];
 
   for (const entry of body.entry ?? []) {
     const accountId = entry.id;

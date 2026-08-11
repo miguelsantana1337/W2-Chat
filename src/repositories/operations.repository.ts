@@ -31,11 +31,11 @@ export interface OperationHealth {
 export class OperationsRepository {
   constructor(private readonly db: SupabaseClient) {}
 
-  async listFailures(kind: OperationFailureKind | "all", limit: number) {
+  async listFailures(workspaceId: string, kind: OperationFailureKind | "all", limit: number) {
     const requested = kind === "all"
       ? (["webhook", "outbox", "media"] as const)
       : ([kind] as const);
-    const tasks = requested.map((item) => this.listKind(item, limit));
+    const tasks = requested.map((item) => this.listKind(workspaceId, item, limit));
     const groups = await Promise.all(tasks);
     return groups
       .flat()
@@ -43,22 +43,24 @@ export class OperationsRepository {
       .slice(0, limit);
   }
 
-  async health(): Promise<OperationHealth> {
+  async health(workspaceId: string): Promise<OperationHealth> {
     const [webhook, outbox, media] = await Promise.all([
-      this.queueHealth("webhook_event_jobs", false),
-      this.queueHealth("outbound_commands", true),
-      this.queueHealth("media_capture_jobs", false),
+      this.queueHealth(workspaceId, "webhook_event_jobs", false),
+      this.queueHealth(workspaceId, "outbound_commands", true),
+      this.queueHealth(workspaceId, "media_capture_jobs", false),
     ]);
     return { webhook, outbox, media };
   }
 
   async replay(input: {
+    workspaceId: string;
     kind: OperationFailureKind;
     id: string;
     reason: string;
     forceUnknownDelivery: boolean;
   }) {
-    const { error } = await this.db.rpc("replay_operational_failure", {
+    const { error } = await this.db.rpc("replay_operational_failure_scoped", {
+      p_workspace_id: input.workspaceId,
       p_kind: input.kind,
       p_id: input.id,
       p_reason: input.reason,
@@ -81,11 +83,16 @@ export class OperationsRepository {
     }
   }
 
-  private async listKind(kind: OperationFailureKind, limit: number): Promise<OperationFailure[]> {
+  private async listKind(
+    workspaceId: string,
+    kind: OperationFailureKind,
+    limit: number,
+  ): Promise<OperationFailure[]> {
     if (kind === "webhook") {
       const { data, error } = await this.db
         .from("webhook_event_jobs")
         .select("id,event_id,status,attempts,last_error,created_at,webhook_events!inner(provider_event_id)")
+        .eq("workspace_id", workspaceId)
         .eq("status", "dead_letter")
         .order("created_at", { ascending: false })
         .limit(limit);
@@ -106,6 +113,7 @@ export class OperationsRepository {
       const { data, error } = await this.db
         .from("outbound_commands")
         .select("id,logical_message_key,status,attempts,last_error,created_at")
+        .eq("workspace_id", workspaceId)
         .in("status", ["dead_letter", "unknown_delivery"])
         .order("created_at", { ascending: false })
         .limit(limit);
@@ -125,6 +133,7 @@ export class OperationsRepository {
     const { data, error } = await this.db
       .from("media_capture_jobs")
       .select("id,lead_media_id,status,attempts,last_error,created_at")
+      .eq("workspace_id", workspaceId)
       .eq("status", "dead_letter")
       .order("created_at", { ascending: false })
       .limit(limit);
@@ -141,21 +150,24 @@ export class OperationsRepository {
     }));
   }
 
-  private async queueHealth(table: string, includeUnknownDelivery: boolean) {
+  private async queueHealth(workspaceId: string, table: string, includeUnknownDelivery: boolean) {
     const queuedStatuses = ["pending", "processing", "failed"];
     const [queued, deadLetters, unknownDelivery, oldestQueuedAt] = await Promise.all([
-      this.countStatuses(table, queuedStatuses),
-      this.countStatuses(table, ["dead_letter"]),
-      includeUnknownDelivery ? this.countStatuses(table, ["unknown_delivery"]) : Promise.resolve(0),
-      this.oldestCreatedAt(table, queuedStatuses),
+      this.countStatuses(workspaceId, table, queuedStatuses),
+      this.countStatuses(workspaceId, table, ["dead_letter"]),
+      includeUnknownDelivery
+        ? this.countStatuses(workspaceId, table, ["unknown_delivery"])
+        : Promise.resolve(0),
+      this.oldestCreatedAt(workspaceId, table, queuedStatuses),
     ]);
     return { queued, deadLetters, unknownDelivery, oldestQueuedAt };
   }
 
-  private async countStatuses(table: string, statuses: string[]) {
+  private async countStatuses(workspaceId: string, table: string, statuses: string[]) {
     const { count, error } = await this.db
       .from(table)
       .select("id", { count: "exact", head: true })
+      .eq("workspace_id", workspaceId)
       .in("status", statuses);
     if (error) {
       throw new AppError("Falha ao medir fila operacional", 500, "OPERATION_HEALTH_ERROR", error);
@@ -163,10 +175,11 @@ export class OperationsRepository {
     return count ?? 0;
   }
 
-  private async oldestCreatedAt(table: string, statuses: string[]) {
+  private async oldestCreatedAt(workspaceId: string, table: string, statuses: string[]) {
     const { data, error } = await this.db
       .from(table)
       .select("created_at")
+      .eq("workspace_id", workspaceId)
       .in("status", statuses)
       .order("created_at", { ascending: true })
       .limit(1)

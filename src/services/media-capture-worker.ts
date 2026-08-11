@@ -72,7 +72,7 @@ export class MediaCaptureWorker {
         allowedHostSuffixes: env.mediaAllowedHostSuffixes,
       });
       const extension = extensionByMime[downloaded.mimeType];
-      const storagePath = `bootstrap/${job.lead_id}/${job.lead_media_id}.${extension}`;
+      const storagePath = `${job.workspace_id}/${job.lead_id}/${job.lead_media_id}.${extension}`;
       await this.captures.upload(storagePath, downloaded.bytes, downloaded.mimeType);
       await this.captures.markCaptured(
         job.id,
@@ -81,7 +81,12 @@ export class MediaCaptureWorker {
         downloaded.sizeBytes,
       );
       logger.info(
-        { mediaCaptureJobId: job.id, leadId: job.lead_id, sizeBytes: downloaded.sizeBytes },
+        {
+          mediaCaptureJobId: job.id,
+          workspaceId: job.workspace_id,
+          leadId: job.lead_id,
+          sizeBytes: downloaded.sizeBytes,
+        },
         "Mídia capturada em storage privado",
       );
       return true;

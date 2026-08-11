@@ -48,3 +48,28 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+  tenant-isolation-db:
+    name: tenant-isolation-db
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+
+      - name: Start isolated Supabase stack and apply migrations
+        run: supabase start
+
+      - name: Lint database functions
+        run: supabase db lint --level error
+
+      - name: Test RLS and Storage isolation
+        run: supabase test db
+
+      - name: Stop isolated stack
+        if: always()
+        run: supabase stop --no-backup
