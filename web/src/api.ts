@@ -28,6 +28,11 @@ import type {
   FlowTemplateSummary,
   FlowSimulationResult,
   FlowTestRecipient,
+  ContactListItem,
+  ContactDetail,
+  ContactTimelineEvent,
+  SavedSegment,
+  CrmJob,
 } from "./types";
 
 export class ApiError extends Error {
@@ -345,6 +350,47 @@ export const api = {
     });
     return response.data;
   },
+  async contacts(filters: Record<string, string | undefined> = {}) {
+    const query = new URLSearchParams(Object.entries(filters).filter((entry): entry is [string, string] => Boolean(entry[1])));
+    const response = await request<{ data: { items: ContactListItem[]; nextCursor: { at: string; id: string } | null } }>(`/crm/contacts?${query}`);
+    return response.data;
+  },
+  async contact(contactId: string) {
+    const response = await request<{ data: ContactDetail }>(`/crm/contacts/${contactId}`);
+    return response.data;
+  },
+  async contactTimeline(contactId: string, cursor?: { at: string; id: string }) {
+    const query = cursor ? `?cursorAt=${encodeURIComponent(cursor.at)}&cursorId=${encodeURIComponent(cursor.id)}` : "";
+    const response = await request<{ data: { items: ContactTimelineEvent[]; nextCursor: { at: string; id: string } | null } }>(`/crm/contacts/${contactId}/timeline${query}`);
+    return response.data;
+  },
+  async setContactField(contactId: string, fieldId: string, value: unknown) {
+    return request<{ data: unknown }>(`/crm/contacts/${contactId}/fields/${fieldId}`, { method: "PUT", body: JSON.stringify({ value }) });
+  },
+  async addContactTag(contactId: string, tagId: string) {
+    return request<{ data: unknown }>(`/crm/contacts/${contactId}/tags/${tagId}`, { method: "POST" });
+  },
+  async removeContactTag(contactId: string, tagId: string) {
+    return request<{ data: unknown }>(`/crm/contacts/${contactId}/tags/${tagId}`, { method: "DELETE" });
+  },
+  async segments() {
+    const response = await request<{ data: SavedSegment[] }>("/crm/segments"); return response.data;
+  },
+  async createSegment(name: string, expression: Record<string, unknown>) {
+    const response = await request<{ data: SavedSegment }>("/crm/segments", { method: "POST", body: JSON.stringify({ name, expression }) }); return response.data;
+  },
+  async previewContactImport(csv: string, mapping: Record<string, string>, dedupeRule: "email" | "phone" | "external_id") {
+    const response = await request<{ data: { headers: string[]; rows: Array<{ rowNumber: number; data: Record<string, string>; errors: string[] }>; summary: { total: number; valid: number; invalid: number } } }>("/crm/imports/preview", { method: "POST", body: JSON.stringify({ csv, mapping, dedupeRule }) }); return response.data;
+  },
+  async confirmContactImport(csv: string, mapping: Record<string, string>, dedupeRule: "email" | "phone" | "external_id", idempotencyKey: string) {
+    const response = await request<{ data: CrmJob }>("/crm/imports", { method: "POST", body: JSON.stringify({ csv, mapping, dedupeRule, idempotencyKey }) }); return response.data;
+  },
+  async importJobs() { const response = await request<{ data: CrmJob[] }>("/crm/imports"); return response.data; },
+  async requestContactExport(filters: Record<string, unknown>, idempotencyKey: string) {
+    const response = await request<{ data: CrmJob }>("/crm/exports", { method: "POST", body: JSON.stringify({ filters, idempotencyKey }) }); return response.data;
+  },
+  async exportJobs() { const response = await request<{ data: CrmJob[] }>("/crm/exports"); return response.data; },
+  async contactExportDownload(exportId: string) { const response = await request<{ data: { url: string } }>(`/crm/exports/${exportId}/download`); return response.data; },
   async platformSession() {
     const response = await request<{ data: PlatformIdentity }>("/platform/session");
     return response.data;

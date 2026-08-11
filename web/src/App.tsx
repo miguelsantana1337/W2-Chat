@@ -14,7 +14,7 @@ import {
   Workflow,
 } from "lucide-react";
 import { api, ApiError } from "./api";
-import { LeadsPage } from "./components/LeadsPage";
+import { ContactsPage } from "./components/ContactsPage";
 import { OverviewPage } from "./components/OverviewPage";
 import { SettingsPage } from "./components/SettingsPage";
 import { OperationsPage } from "./components/OperationsPage";
@@ -29,7 +29,7 @@ type Toast = { message: string; tone: "success" | "error" } | null;
 const navItems = [
   { id: "overview" as const, label: "Visão geral", icon: BarChart3, roles: null },
   { id: "flows" as const, label: "Fluxos", icon: Workflow, roles: ["owner", "admin", "builder"] as WorkspaceRole[] },
-  { id: "leads" as const, label: "Leads", icon: UsersRound, roles: null },
+  { id: "leads" as const, label: "Contatos", icon: UsersRound, roles: null },
   { id: "operations" as const, label: "Operações", icon: Activity, roles: ["owner", "admin", "operator"] as WorkspaceRole[] },
   { id: "members" as const, label: "Equipe", icon: UserRoundCog, roles: ["owner", "admin"] as WorkspaceRole[] },
   { id: "settings" as const, label: "Configuração", icon: Settings2, roles: ["owner", "admin"] as WorkspaceRole[] },
@@ -515,12 +515,7 @@ export function App() {
       <main className="main-content">
         {view === "overview" && <OverviewPage {...pageProps} navigate={navigate} />}
         {view === "flows" && <FlowBuilderPage {...pageProps} />}
-        {view === "leads" && (
-          <LeadsPage
-            {...pageProps}
-            canManage={["owner", "admin", "operator"].includes(activeMembership.role)}
-          />
-        )}
+        {view === "leads" && <ContactsPage {...pageProps} />}
         {view === "operations" && <OperationsPage {...pageProps} />}
         {view === "members" && (
           <MembersPage

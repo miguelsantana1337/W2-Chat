@@ -163,6 +163,8 @@ O servidor expõe:
 - `GET/POST/DELETE /channels/instagram/*` — OAuth, seleção, saúde e desconexão do canal
 - `GET/POST/PUT/PATCH/DELETE /domain/*` — contatos, campos, tags, fluxos,
   campanhas, enrollments e política de comunicação
+- `GET/POST/PUT/DELETE /crm/*` — busca/ficha/timeline de contatos, segmentos e
+  jobs privados de importação/exportação
 - `POST/GET /domain/executions/*` — harness controlado, retomada e ledger de
   execuções do motor
 - `GET/PUT /domain/credentials` — metadados e rotação de headers secretos para
@@ -183,7 +185,8 @@ O painel contém:
 - **Fluxos:** canvas visual, inspetor tipado, autosave por revisão, validação,
   publicação imutável, histórico/rollback, templates, simulador e teste real
   controlado para workspaces com `flowBuilder`;
-- **Leads:** busca, filtros, ficha completa, visualização do print e mudança manual de status;
+- **Contatos:** busca/filtros estáveis, ficha/timeline, segmentos e importação ou
+  exportação CSV assíncrona;
 - **Operações:** saúde das filas, dead letters e replay auditado;
 - **Equipe:** memberships, papéis e convites de uso único;
 - **Configuração > Integração Meta:** conexão guiada, seleção da conta profissional, saúde, reconexão e desconexão, sem campos de token ou App Secret;

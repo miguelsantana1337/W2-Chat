@@ -6,6 +6,7 @@ import type { WebhookWorker } from "../services/webhook-worker.js";
 import type { OutboundDispatcher } from "../services/outbound-dispatcher.js";
 import type { MediaCaptureWorker } from "../services/media-capture-worker.js";
 import type { FlowJobWorker } from "../services/flow-job-worker.js";
+import type { ContactDataJobWorker } from "../services/contact-data-job-worker.js";
 
 function validSecret(authorization: string | undefined) {
   if (!env.CRON_SECRET || !authorization?.startsWith("Bearer ")) return false;
@@ -19,6 +20,7 @@ export function cronRouter(
   mediaWorker: MediaCaptureWorker,
   outbox: OutboundDispatcher,
   flowJobs: FlowJobWorker,
+  contactDataJobs: ContactDataJobWorker,
 ) {
   const router = Router();
 
@@ -33,7 +35,8 @@ export function cronRouter(
       const captured = await mediaWorker.runUntilIdle(50);
       const sent = await outbox.runUntilIdle(50);
       const flowJobsProcessed = await flowJobs.runUntilIdle(50);
-      res.json({ processed, captured, sent, flowJobsProcessed, timestamp: new Date().toISOString() });
+      const contactDataJobsProcessed = await contactDataJobs.runUntilIdle(10);
+      res.json({ processed, captured, sent, flowJobsProcessed, contactDataJobsProcessed, timestamp: new Date().toISOString() });
     } catch (error) {
       next(error);
     }

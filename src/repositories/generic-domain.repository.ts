@@ -137,6 +137,14 @@ export class GenericDomainRepository {
     return data ?? [];
   }
 
+  async getTag(workspaceId: string, tagId: string) {
+    const { data, error } = await this.db.from("tags").select("*")
+      .eq("workspace_id", workspaceId).eq("id", tagId).maybeSingle();
+    if (error) throw new AppError("Falha ao carregar tag", 500, "TAG_QUERY_ERROR", error);
+    if (!data) throw new AppError("Tag não encontrada", 404, "TAG_NOT_FOUND");
+    return data;
+  }
+
   async getFieldDefinition(workspaceId: string, definitionId: string) {
     const { data, error } = await this.db.from("custom_field_definitions")
       .select("*").eq("workspace_id", workspaceId).eq("id", definitionId).maybeSingle();
@@ -260,6 +268,13 @@ export class GenericDomainRepository {
     }, { onConflict: "contact_id,tag_id", ignoreDuplicates: true }).select("*").maybeSingle();
     if (error) throw new AppError("Falha ao aplicar tag", 500, "TAG_APPLY_ERROR", error);
     return data;
+  }
+
+  async removeTag(workspaceId: string, contactId: string, tagId: string) {
+    const { error, count } = await this.db.from("contact_tags").delete({ count: "exact" })
+      .eq("workspace_id", workspaceId).eq("contact_id", contactId).eq("tag_id", tagId);
+    if (error) throw new AppError("Falha ao remover tag", 500, "TAG_REMOVE_ERROR", error);
+    return { removed: (count ?? 0) > 0 };
   }
 
   async archiveTag(workspaceId: string, tagId: string) {

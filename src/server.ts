@@ -29,6 +29,9 @@ import { ChannelPolicyService } from "./services/channel-policy.service.js";
 import { FlowJobWorker } from "./services/flow-job-worker.js";
 import { IntegrationCredentialRepository } from "./repositories/integration-credential.repository.js";
 import { ProtectedWebhookService } from "./services/protected-webhook.service.js";
+import { CrmRepository } from "./repositories/crm.repository.js";
+import { CrmService } from "./services/crm.service.js";
+import { ContactDataJobWorker } from "./services/contact-data-job-worker.js";
 
 const leads = new LeadRepository(supabase);
 const events = new WebhookRepository(supabase);
@@ -41,6 +44,9 @@ const platform = new PlatformRepository(supabase);
 const channels = new ChannelRepository(supabase);
 const genericDomainRepository = new GenericDomainRepository(supabase);
 const domain = new GenericDomainService(genericDomainRepository);
+const crmRepository = new CrmRepository(supabase);
+const crm = new CrmService(crmRepository, domain, genericDomainRepository);
+const contactDataJobs = new ContactDataJobWorker(crmRepository);
 const flowRuntimeRepository = new FlowRuntimeRepository(supabase);
 const integrationCredentials = new IntegrationCredentialRepository(supabase);
 const protectedWebhooks = new ProtectedWebhookService(integrationCredentials);
@@ -72,6 +78,8 @@ const app = createApp({
   flowEngine,
   flowJobs,
   integrationCredentials,
+  crm,
+  contactDataJobs,
   meta,
 });
 
@@ -83,6 +91,7 @@ if (!process.env.VERCEL) {
     outbox.start();
     mediaWorker.start();
     flowJobs.start();
+    contactDataJobs.start();
     logger.info(
       {
         port: env.PORT,
@@ -99,6 +108,7 @@ if (!process.env.VERCEL) {
     outbox.stop();
     mediaWorker.stop();
     flowJobs.stop();
+    contactDataJobs.stop();
     server.close((error) => {
       if (error) {
         logger.error({ err: error }, "Erro ao encerrar servidor");

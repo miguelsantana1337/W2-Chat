@@ -1,12 +1,14 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(33);
+select plan(35);
 
 select has_column('public', 'leads', 'workspace_id', 'leads: ownership column exists');
 select col_not_null('public', 'leads', 'workspace_id', 'leads: ownership is mandatory');
 select has_column('public', 'flows', 'archived_at', 'flows: archive timestamp exists');
 select has_table('public', 'flow_test_recipients', 'flow tests: recipient allowlist exists');
+select has_table('public', 'saved_segments', 'crm: saved segments exist');
+select has_table('public', 'contact_timeline_events', 'crm: contact timeline exists');
 select policies_are(
   'public',
   'leads',

@@ -37,6 +37,9 @@ import { flowRuntimeRouter } from "./routes/flow-runtime.routes.js";
 import type { FlowJobWorker } from "./services/flow-job-worker.js";
 import type { IntegrationCredentialRepository } from "./repositories/integration-credential.repository.js";
 import { integrationCredentialRouter } from "./routes/integration-credential.routes.js";
+import type { CrmService } from "./services/crm.service.js";
+import { crmRouter } from "./routes/crm.routes.js";
+import type { ContactDataJobWorker } from "./services/contact-data-job-worker.js";
 
 export interface AppDependencies {
   leads: LeadRepository;
@@ -48,6 +51,8 @@ export interface AppDependencies {
   flowEngine: FlowEngineService;
   flowJobs: FlowJobWorker;
   integrationCredentials: IntegrationCredentialRepository;
+  crm: CrmService;
+  contactDataJobs: ContactDataJobWorker;
   meta: MetaClient;
   outbox: OutboundDispatcher;
   mediaWorker: MediaCaptureWorker;
@@ -103,7 +108,7 @@ export function createApp(dependencies: AppDependencies) {
   );
   app.use(
     "/api/cron",
-    cronRouter(dependencies.worker, dependencies.mediaWorker, dependencies.outbox, dependencies.flowJobs),
+    cronRouter(dependencies.worker, dependencies.mediaWorker, dependencies.outbox, dependencies.flowJobs, dependencies.contactDataJobs),
   );
   app.use(
     "/webhooks/meta",
@@ -136,6 +141,13 @@ export function createApp(dependencies: AppDependencies) {
     requireUserSession(dependencies.auth),
     requireWorkspaceContext(dependencies.identities),
     flowRuntimeRouter(dependencies.flowEngine),
+  );
+  app.use(
+    "/crm",
+    requireSameOrigin,
+    requireUserSession(dependencies.auth),
+    requireWorkspaceContext(dependencies.identities),
+    crmRouter(dependencies.crm),
   );
   app.use(
     "/domain",

@@ -322,6 +322,32 @@ export interface FlowTestRecipient {
   channel_accounts?: { username: string | null; connection_status: string } | null;
 }
 
+export interface ContactListItem {
+  id: string; display_name: string | null; email_normalized: string | null; phone_e164: string | null;
+  status: "active" | "opted_out" | "blocked" | "anonymized"; created_source: string;
+  first_seen_at: string; last_seen_at: string;
+  identities: Array<{ id: string; provider: string; username: string | null; external_contact_id: string; last_interaction_at: string }>;
+  tags: Array<{ id: string; name: string; color: string }>;
+}
+export type ContactDetail = Omit<ContactListItem, "tags"> & {
+  fields: Array<{ value: unknown; updated_at: string; source_type: string; custom_field_definitions: { id: string; key: string; label: string; type: string; is_sensitive: boolean; is_archived: boolean } }>;
+  tags: Array<{ applied_at: string; tags: { id: string; name: string; color: string; archived_at: string | null } }>;
+  campaigns: Array<{ id: string; status: string; enrolled_at: string; completed_at: string | null; campaigns: { id: string; name: string; status: string } }>;
+};
+export interface ContactTimelineEvent {
+  id: string; event_type: string; actor_type: string; actor_id: string | null; source_type: string;
+  source_id: string | null; summary: Record<string, unknown>; occurred_at: string;
+}
+export interface SavedSegment {
+  id: string; name: string; expression: Record<string, unknown>; archived_at: string | null;
+  degraded: boolean; degradedReasons: string[]; count: number | null; countCapped?: boolean; calculatedAt: string;
+}
+export interface CrmJob {
+  id: string; status: "pending" | "processing" | "completed" | "failed" | "cancelled";
+  total_rows?: number; processed_rows: number; valid_rows?: number; invalid_rows?: number;
+  created_rows?: number; updated_rows?: number; expires_at?: string | null; created_at: string; last_error: string | null;
+}
+
 export interface FlowValidationIssue {
   severity: "error" | "warning";
   code: string;

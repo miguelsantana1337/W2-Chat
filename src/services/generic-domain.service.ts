@@ -241,7 +241,14 @@ export class GenericDomainService {
     tagId: string;
     actorId: string;
   }) {
-    return this.repository.applyTag({ ...input, actorType: "user" });
+    return this.repository.getTag(input.workspaceId, input.tagId).then((tag) => {
+      if (tag.archived_at) throw new AppError("Tag arquivada não pode ser aplicada.", 409, "TAG_ARCHIVED");
+      return this.repository.applyTag({ ...input, actorType: "user" });
+    });
+  }
+
+  removeTag(workspaceId: string, contactId: string, tagId: string) {
+    return this.repository.removeTag(workspaceId, contactId, tagId);
   }
 
   archiveTag(workspaceId: string, tagId: string) {
