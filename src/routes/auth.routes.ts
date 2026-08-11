@@ -3,6 +3,7 @@ import { Router, type Request } from "express";
 import { z } from "zod";
 
 import { env } from "../config/env.js";
+import type { NotificationRepository } from "../repositories/notification.repository.js";
 import {
   getAuthContext,
   getUserIdentity,
@@ -75,7 +76,7 @@ function auditContext(req: Request) {
   return { requestId: String(req.id), ip: req.ip ?? "unknown" };
 }
 
-export function authRouter(auth: AuthService, identities: IdentityRepository) {
+export function authRouter(auth: AuthService, identities: IdentityRepository, notifications?: NotificationRepository) {
   const router = Router();
   const sessionRequired = requireUserSession(auth);
   const workspaceRequired = requireWorkspaceContext(identities);
@@ -276,10 +277,13 @@ export function authRouter(auth: AuthService, identities: IdentityRepository) {
           requestId: String(req.id),
         });
         const baseUrl = env.PUBLIC_BASE_URL?.replace(/\/$/, "") ?? `${req.protocol}://${req.get("host")}`;
+        await notifications?.enqueue({ workspaceId: context.membership.workspace.id, eventKey: `invitation:${invitation.id}`,
+          recipient: input.email, templateKey: "workspace_invitation", variables: { workspace_name: context.membership.workspace.name,
+            action_url: `${baseUrl}/#invite=${encodeURIComponent(token)}` }, trustedActionOrigin: new URL(baseUrl).origin });
         res.status(201).json({
           data: {
             id: invitation.id,
-            delivery: "manual",
+            delivery: notifications ? "queued" : "manual",
             inviteUrl: `${baseUrl}/#invite=${encodeURIComponent(token)}`,
           },
         });

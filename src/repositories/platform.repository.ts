@@ -36,13 +36,14 @@ export class PlatformRepository {
     }
 
     return Promise.all((data ?? []).map(async (workspace) => {
-      const [members, leads, deadLetters, degradedConnections, openAlerts, deliveryFailures, retries, oldestQueuedAt] = await Promise.all([
+      const [members, leads, deadLetters, degradedConnections, openAlerts, deliveryFailures, notificationFailures, retries, oldestQueuedAt] = await Promise.all([
         this.count("workspace_memberships", workspace.id, ["active"], "status"),
         this.count("leads", workspace.id),
         this.count("webhook_event_jobs", workspace.id, ["dead_letter"], "status"),
         this.count("channel_accounts", workspace.id, ["degraded","expired","revoked","error"], "connection_status"),
         this.count("operational_alerts", workspace.id, ["open","acknowledged"], "status"),
         this.count("outbound_commands", workspace.id, ["failed","dead_letter","unknown_delivery"], "status"),
+        this.count("transactional_notification_outbox", workspace.id, ["failed","dead_letter","bounced"], "status"),
         this.countGreaterThan("outbound_commands", workspace.id, "attempts", 1),
         this.oldestQueuedAt(workspace.id),
       ]);
@@ -57,7 +58,7 @@ export class PlatformRepository {
       const meteredUnits = (usage.data ?? []).filter((item: { meter_key: string }) => item.meter_key !== "stored_bytes")
         .reduce((total: number, item: { quantity: number | string }) => total + Number(item.quantity), 0);
       const estimatedCostMicros = (usage.data ?? []).reduce((total: number, item: { estimated_cost_micros: number | string }) => total + Number(item.estimated_cost_micros), 0);
-      return { ...workspace, health: { members, leads, deadLetters, degradedConnections, openAlerts, deliveryFailures, retries, lagSeconds,
+      return { ...workspace, health: { members, leads, deadLetters, degradedConnections, openAlerts, deliveryFailures, notificationFailures, retries, lagSeconds,
         meteredUnits, estimatedCostMicros }, beta: beta.data ?? null };
     }));
   }
@@ -188,6 +189,30 @@ export class PlatformRepository {
       resource_id: input.executionId, metadata: { grantId: input.grantId } });
     if (audit.error) throw new AppError("Falha ao auditar acesso à execução", 500, "SUPPORT_AUDIT_ERROR", audit.error);
     return { execution: execution.data, events: events.data ?? [] };
+  }
+
+  async configureBillingPlan(input: { actorUserId:string; planKey:string; name:string; description:string; trialDays:number; graceDays:number;
+    provider:string; environment:"sandbox"|"production"; externalPriceId:string; currency:string; amountMinor:number; interval:"month"|"year";
+    entitlements:Array<{featureKey:string;meterKey?:string;meterVersion?:number;allowance?:number|null;enforcement:"warn"|"degrade"|"block";explanation:string}> }) {
+    const {data,error}=await this.db.rpc("configure_billing_plan",{p_actor_user_id:input.actorUserId,p_plan_key:input.planKey,p_name:input.name,
+      p_description:input.description,p_trial_days:input.trialDays,p_grace_days:input.graceDays,p_provider:input.provider,p_environment:input.environment,
+      p_external_price_id:input.externalPriceId,p_currency:input.currency,p_amount_minor:input.amountMinor,p_interval:input.interval,p_entitlements:input.entitlements});
+    if(error)throw new AppError("Falha ao configurar catálogo de billing",500,"BILLING_CATALOG_CONFIG_ERROR",error);return data;
+  }
+
+  async configureStatusIncident(input: { actorUserId: string; incidentKey: string; title: string; publicSummary: string;
+    status: "investigating" | "identified" | "monitoring" | "resolved"; severity: "minor" | "major" | "critical"; startedAt: string }) {
+    const { data, error } = await this.db.from("public_status_incidents").upsert({
+      incident_key: input.incidentKey, title: input.title, public_summary: input.publicSummary,
+      status: input.status, severity: input.severity, started_at: input.startedAt,
+      resolved_at: input.status === "resolved" ? new Date().toISOString() : null,
+    }, { onConflict: "incident_key" }).select("*").single();
+    if (error) throw new AppError("Falha ao atualizar status público", 500, "STATUS_INCIDENT_ERROR", error);
+    const audit = await this.db.from("audit_logs").insert({ actor_user_id: input.actorUserId,
+      actor_type: "platform_admin", action: `status_incident.${input.status}`, resource_kind: "public_status_incident",
+      resource_id: data.id, metadata: { incidentKey: input.incidentKey, severity: input.severity } });
+    if (audit.error) throw new AppError("Falha ao auditar incidente público", 500, "STATUS_INCIDENT_AUDIT_ERROR", audit.error);
+    return data;
   }
 
   private async count(

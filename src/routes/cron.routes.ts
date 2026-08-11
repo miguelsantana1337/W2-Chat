@@ -8,6 +8,8 @@ import type { MediaCaptureWorker } from "../services/media-capture-worker.js";
 import type { FlowJobWorker } from "../services/flow-job-worker.js";
 import type { ContactDataJobWorker } from "../services/contact-data-job-worker.js";
 import type { AnalyticsWorker } from "../services/analytics-worker.js";
+import type { BillingWorker } from "../services/billing-worker.js";
+import type { NotificationWorker } from "../services/notification-worker.js";
 
 function validSecret(authorization: string | undefined) {
   if (!env.CRON_SECRET || !authorization?.startsWith("Bearer ")) return false;
@@ -23,6 +25,8 @@ export function cronRouter(
   flowJobs: FlowJobWorker,
   contactDataJobs: ContactDataJobWorker,
   analytics: AnalyticsWorker,
+  billing: BillingWorker,
+  notifications: NotificationWorker,
 ) {
   const router = Router();
 
@@ -39,7 +43,9 @@ export function cronRouter(
       const flowJobsProcessed = await flowJobs.runUntilIdle(50);
       const contactDataJobsProcessed = await contactDataJobs.runUntilIdle(10);
       const analyticsJobsProcessed = await analytics.runUntilIdle(5);
-      res.json({ processed, captured, sent, flowJobsProcessed, contactDataJobsProcessed, analyticsJobsProcessed, timestamp: new Date().toISOString() });
+      const billingEventsProcessed = await billing.runUntilIdle(5);
+      const notificationsProcessed = await notifications.runUntilIdle(5);
+      res.json({ processed, captured, sent, flowJobsProcessed, contactDataJobsProcessed, analyticsJobsProcessed, billingEventsProcessed, notificationsProcessed, timestamp: new Date().toISOString() });
     } catch (error) {
       next(error);
     }

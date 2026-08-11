@@ -47,6 +47,15 @@ import { automationRouter } from "./routes/automation.routes.js";
 import type { AnalyticsService } from "./services/analytics.service.js";
 import type { AnalyticsWorker } from "./services/analytics-worker.js";
 import { analyticsRouter } from "./routes/analytics.routes.js";
+import type { BillingService } from "./services/billing.service.js";
+import type { BillingWorker } from "./services/billing-worker.js";
+import type { NotificationRepository } from "./repositories/notification.repository.js";
+import type { NotificationWorker } from "./services/notification-worker.js";
+import { billingRouter } from "./routes/billing.routes.js";
+import { billingWebhookRouter } from "./routes/billing-webhook.routes.js";
+import { statusRouter } from "./routes/status.routes.js";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { emailWebhookRouter } from "./routes/email-webhook.routes.js";
 
 export interface AppDependencies {
   leads: LeadRepository;
@@ -64,6 +73,11 @@ export interface AppDependencies {
   automation: AutomationService;
   analytics: AnalyticsService;
   analyticsWorker: AnalyticsWorker;
+  billing: BillingService;
+  billingWorker: BillingWorker;
+  notifications: NotificationRepository;
+  notificationWorker: NotificationWorker;
+  database: SupabaseClient;
   meta: MetaClient;
   outbox: OutboundDispatcher;
   mediaWorker: MediaCaptureWorker;
@@ -112,14 +126,15 @@ export function createApp(dependencies: AppDependencies) {
   app.get("/health", (_req, res) => {
     res.json({ status: "ok", timestamp: new Date().toISOString() });
   });
-  app.use("/auth", authRouter(dependencies.auth, dependencies.identities));
+  app.use("/status", statusRouter(dependencies.database));
+  app.use("/auth", authRouter(dependencies.auth, dependencies.identities, dependencies.notifications));
   app.use(
     "/channels",
     channelOAuthCallbackRouter(dependencies.auth, dependencies.metaChannels),
   );
   app.use(
     "/api/cron",
-    cronRouter(dependencies.worker, dependencies.mediaWorker, dependencies.outbox, dependencies.flowJobs, dependencies.contactDataJobs, dependencies.analyticsWorker),
+    cronRouter(dependencies.worker, dependencies.mediaWorker, dependencies.outbox, dependencies.flowJobs, dependencies.contactDataJobs, dependencies.analyticsWorker, dependencies.billingWorker, dependencies.notificationWorker),
   );
   app.use(
     "/webhooks/meta",
@@ -132,6 +147,8 @@ export function createApp(dependencies: AppDependencies) {
       dependencies.metaChannels,
     ),
   );
+  app.use("/webhooks/billing", billingWebhookRouter(dependencies.billing, dependencies.billingWorker, dependencies.notificationWorker));
+  app.use("/webhooks/email", emailWebhookRouter(dependencies.notifications));
   app.use(
     "/channels",
     requireSameOrigin,
@@ -152,6 +169,13 @@ export function createApp(dependencies: AppDependencies) {
     requireUserSession(dependencies.auth),
     requireWorkspaceContext(dependencies.identities),
     flowRuntimeRouter(dependencies.flowEngine),
+  );
+  app.use(
+    "/billing",
+    requireSameOrigin,
+    requireUserSession(dependencies.auth),
+    requireWorkspaceContext(dependencies.identities),
+    billingRouter(dependencies.billing),
   );
   app.use(
     "/analytics",

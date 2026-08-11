@@ -13,6 +13,7 @@ import {
   UsersRound,
   UserRoundCog,
   Workflow,
+  CreditCard,
 } from "lucide-react";
 import { api, ApiError } from "./api";
 import { ContactsPage } from "./components/ContactsPage";
@@ -25,9 +26,10 @@ import { FlowBuilderPage } from "./components/FlowBuilderPage";
 import { InboxPage } from "./components/InboxPage";
 import { AutomationPage } from "./components/AutomationPage";
 import { AnalyticsPage } from "./components/AnalyticsPage";
+import { BillingPage } from "./components/BillingPage";
 import type { AuthSession, WorkspaceMembership, WorkspaceRole } from "./types";
 
-type View = "overview" | "analytics" | "flows" | "automation" | "leads" | "inbox" | "operations" | "members" | "settings";
+type View = "overview" | "analytics" | "flows" | "automation" | "leads" | "inbox" | "operations" | "billing" | "members" | "settings";
 type Toast = { message: string; tone: "success" | "error" } | null;
 
 const navItems = [
@@ -38,6 +40,7 @@ const navItems = [
   { id: "leads" as const, label: "Contatos", icon: UsersRound, roles: null },
   { id: "inbox" as const, label: "Inbox", icon: MessageCircleMore, roles: ["owner", "admin", "operator"] as WorkspaceRole[] },
   { id: "operations" as const, label: "Operações", icon: Activity, roles: ["owner", "admin", "operator"] as WorkspaceRole[] },
+  { id: "billing" as const, label: "Assinatura", icon: CreditCard, roles: ["owner", "admin"] as WorkspaceRole[] },
   { id: "members" as const, label: "Equipe", icon: UserRoundCog, roles: ["owner", "admin"] as WorkspaceRole[] },
   { id: "settings" as const, label: "Configuração", icon: Settings2, roles: ["owner", "admin"] as WorkspaceRole[] },
 ];
@@ -527,6 +530,7 @@ export function App() {
         {view === "leads" && <ContactsPage {...pageProps} />}
         {view === "inbox" && <InboxPage {...pageProps} canManageQuickReplies={["owner", "admin"].includes(activeMembership.role)} />}
         {view === "operations" && <OperationsPage {...pageProps} />}
+        {view === "billing" && <BillingPage {...pageProps} role={activeMembership.role} />}
         {view === "members" && (
           <MembersPage
             {...pageProps}

@@ -78,6 +78,16 @@ const schema = z.object({
     .string()
     .default(".fbcdn.net,.fbsbx.com,.cdninstagram.com,lookaside.instagram.com"),
   FEATURE_FLAGS_JSON: z.string().default("{}"),
+  BILLING_PROVIDER: z.enum(["disabled", "sandbox"]).default("disabled"),
+  BILLING_WEBHOOK_SECRET: optionalSecret,
+  TRANSACTIONAL_EMAIL_ENDPOINT: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value), z.url().optional(),
+  ),
+  TRANSACTIONAL_EMAIL_API_KEY: optionalSecret,
+  TRANSACTIONAL_EMAIL_WEBHOOK_SECRET: optionalSecret,
+  TRANSACTIONAL_EMAIL_FROM: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value), z.email().optional(),
+  ),
 });
 
 const parsed = schema.safeParse(process.env);

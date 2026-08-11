@@ -130,6 +130,10 @@ Preencha:
 | `GIVEAWAY_KEYWORD` | palavra de disparo; padrão `SORTEIO` |
 | `REQUIRED_INSTAGRAM_PROFILES` | perfis separados por vírgula |
 | `FINAL_INSTRUCTIONS` | texto que acompanha o pedido do print |
+| `BILLING_PROVIDER` | `disabled` por padrão ou `sandbox` para o ensaio provider-neutral |
+| `BILLING_WEBHOOK_SECRET` | segredo HMAC exclusivo do webhook de billing sandbox |
+| `TRANSACTIONAL_EMAIL_ENDPOINT`, `TRANSACTIONAL_EMAIL_API_KEY`, `TRANSACTIONAL_EMAIL_FROM` | adapter HTTP do provider transacional aprovado |
+| `TRANSACTIONAL_EMAIL_WEBHOOK_SECRET` | segredo HMAC exclusivo dos callbacks de entrega/bounce |
 
 Gere os segredos locais, por exemplo, com:
 
@@ -171,6 +175,12 @@ O servidor expõe:
   capacidades, detalhe de execução e feedback do beta
 - `GET/POST /analytics/*` — funil por versão, dicionário, uso reconciliado,
   alertas, runbooks e rebuild auditado
+- `GET/POST /billing/*` — catálogo, assinatura, checkout/portal, entitlements e
+  onboarding; somente owner contrata
+- `POST /webhooks/billing` e `POST /webhooks/email` — ledgers autenticados,
+  idempotentes e recuperáveis
+- `GET /status` e `GET /status/docs/onboarding-v1` — estado e ajuda pública sem
+  dados internos
 - `POST/GET /domain/executions/*` — harness controlado, retomada e ledger de
   execuções do motor
 - `GET/PUT /domain/credentials` — metadados e rotação de headers secretos para
@@ -202,6 +212,10 @@ O painel contém:
 - **Analytics:** funil por período/campanha/fluxo/versão, definição visível,
   proteção de segmentos pequenos, uso operacional e alertas ligados a
   [runbooks](./docs/operations/analytics-and-alerts.md);
+- **Assinatura:** catálogo por ambiente, checkout/portal restritos ao owner,
+  ledger de assinatura e [entitlements explicáveis](./docs/product/billing-entitlements.md);
+- **Onboarding:** checklist derivado do estado real, dispensável e retomável,
+  conforme o [guia versionado](./docs/product/onboarding.md);
 - **Operações:** saúde das filas, dead letters e replay auditado;
 - **Equipe:** memberships, papéis e convites de uso único;
 - **Configuração > Integração Meta:** conexão guiada, seleção da conta profissional, saúde, reconexão e desconexão, sem campos de token ou App Secret;
@@ -211,6 +225,9 @@ O painel contém:
 O console interno fica em `/platform-console`. Ele requer provisionamento
 explícito em `platform_admin_users`; ser owner ou admin de um workspace não
 concede acesso W2.
+
+As notificações essenciais usam outbox e templates versionados. A ativação de um
+provider real segue o [runbook transacional](./docs/operations/transactional-notifications.md).
 
 Ao trocar `SETTINGS_ENCRYPTION_KEY`, os segredos já armazenados deixam de poder ser descriptografados. Guarde essa chave em um gerenciador de segredos e mantenha backup seguro.
 

@@ -12,6 +12,7 @@ describe("FeatureFlagService", () => {
       { name: "flowRuntime", globallyEnabled: false, pilotWorkspaceCount: 0 },
       { name: "flowBuilder", globallyEnabled: false, pilotWorkspaceCount: 0 },
       { name: "betaProgram", globallyEnabled: false, pilotWorkspaceCount: 0 },
+      { name: "billingEnforcement", globallyEnabled: false, pilotWorkspaceCount: 0 },
       { name: "legacyGiveawayRuntime", globallyEnabled: true, pilotWorkspaceCount: 0 },
     ]);
   });

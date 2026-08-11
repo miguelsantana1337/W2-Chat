@@ -20,7 +20,7 @@ export interface PlatformWorkspace {
   name: string;
   status: WorkspaceSummary["status"];
   created_at: string;
-  health: { members: number; leads: number; deadLetters: number; degradedConnections: number; openAlerts: number; deliveryFailures: number; retries: number; lagSeconds: number; meteredUnits: number; estimatedCostMicros: number };
+  health: { members: number; leads: number; deadLetters: number; degradedConnections: number; openAlerts: number; deliveryFailures: number; notificationFailures: number; retries: number; lagSeconds: number; meteredUnits: number; estimatedCostMicros: number };
 }
 
 export interface WorkspaceDiagnostics {
@@ -398,6 +398,21 @@ export interface OperationalAlert {
   observed_value: number; threshold_value: number; occurrence_count: number; last_seen_at: string;
   technical_entity_kind: string | null; technical_entity_id: string | null;
   operational_alert_rules: { title: string; owner_role: string; runbook_path: string; window_seconds: number };
+}
+export interface BillingPrice {
+  id: string; provider: string; environment: "sandbox" | "production"; external_price_id: string; currency: string; amount_minor: number; interval: "month" | "year";
+  billing_plans: { id: string; plan_key: string; name: string; description: string; trial_days: number; grace_days: number; active: boolean };
+}
+export interface BillingStatus {
+  configured: boolean; provider: string; environment: string; enforcementActive: boolean;
+  subscription: null | Record<string, unknown> & { status: string; current_period_end?: string | null; cancel_at_period_end?: boolean };
+  entitlements: Array<{ featureKey: string; allowed: boolean; degraded: boolean; code: string; allowance: number | null; usage: number; explanation: string; enforcementActive: boolean }>;
+  notificationHealth: { total: number; pending: number; failed: number; bounced: number };
+}
+export interface OnboardingState {
+  completed: boolean; dismissed: boolean;
+  help: { version: number; href: string; policy: string };
+  steps: Array<{ key: string; label: string; complete: boolean; href: string }>;
 }
 
 export interface FlowValidationIssue {

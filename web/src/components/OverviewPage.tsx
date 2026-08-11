@@ -9,6 +9,8 @@ import {
   UsersRound,
   Workflow,
   Database,
+  Map,
+  X,
 } from "lucide-react";
 import { api } from "../api";
 import { handleApiError } from "../App";
@@ -18,11 +20,12 @@ import type {
   GenericDomainSummary,
   Lead,
   MetaChannelConnection,
+  OnboardingState,
 } from "../types";
 import { EmptyState, PageLoader, SetupItem, StatusBadge, formatDate } from "./ui";
 
 interface Props {
-  navigate: (view: "overview" | "leads" | "settings") => void;
+  navigate: (view: "overview" | "leads" | "settings" | "flows" | "automation") => void;
   notify: (message: string, tone?: "success" | "error") => void;
   onUnauthorized: () => void;
 }
@@ -33,6 +36,7 @@ export function OverviewPage({ navigate, notify, onUnauthorized }: Props) {
   const [channel, setChannel] = useState<MetaChannelConnection | null>(null);
   const [domain, setDomain] = useState<GenericDomainSummary | null>(null);
   const [recent, setRecent] = useState<Lead[]>([]);
+  const [onboarding, setOnboarding] = useState<OnboardingState | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -42,13 +46,15 @@ export function OverviewPage({ navigate, notify, onUnauthorized }: Props) {
       api.metaConnection(),
       api.domainSummary(),
       api.leads({ limit: 5 }),
+      api.onboarding(),
     ])
-      .then(([statsData, settingsData, channelData, domainData, leadsData]) => {
+      .then(([statsData, settingsData, channelData, domainData, leadsData, onboardingData]) => {
         setStats(statsData);
         setSettings(settingsData);
         setChannel(channelData);
         setDomain(domainData);
         setRecent(leadsData.data);
+        setOnboarding(onboardingData);
       })
       .catch((error) => notify(handleApiError(error, onUnauthorized), "error"))
       .finally(() => setLoading(false));
@@ -103,6 +109,12 @@ export function OverviewPage({ navigate, notify, onUnauthorized }: Props) {
           Ver todos os leads <ArrowUpRight size={17} />
         </button>
       </header>
+
+      {onboarding && !onboarding.completed ? onboarding.dismissed ? (
+        <button className="onboarding-reopen" onClick={async () => { await api.setOnboardingVisibility(false); setOnboarding({ ...onboarding, dismissed: false }); }}><Map size={14} />Reabrir onboarding guiado</button>
+      ) : (
+        <section className="onboarding-panel" aria-label="Onboarding guiado"><header><div><Map size={18} /><span><strong>Primeiro fluxo publicado</strong><small>{onboarding.steps.filter((step) => step.complete).length}/{onboarding.steps.length} etapas derivadas do estado real</small></span></div><button aria-label="Dispensar orientação" onClick={async () => { await api.setOnboardingVisibility(true); setOnboarding({ ...onboarding, dismissed: true }); }}><X size={15} /></button></header><div>{onboarding.steps.map((step) => <button key={step.key} className={step.complete ? "onboarding-step--done" : ""} onClick={() => { if (step.key === "connection") navigate("settings"); else if (["draft","controlled_test","publication"].includes(step.key)) navigate("flows"); else if (step.key === "activation") navigate("automation"); }}><span>{step.complete ? <CheckCircle2 size={14} /> : <CircleDashed size={14} />}</span><strong>{step.label}</strong></button>)}</div><p>Ajuda versionada: conexão → template/draft → teste controlado → publicação → ativação. O progresso não avança por clique vazio. <a href={onboarding.help.href} target="_blank" rel="noreferrer">Abrir guia v{onboarding.help.version}</a></p></section>
+      ) : null}
 
       <section className="metrics-grid" aria-label="Indicadores da campanha">
         {metrics.map((metric) => {

@@ -39,6 +39,12 @@ import { AutomationService } from "./services/automation.service.js";
 import { AnalyticsRepository } from "./repositories/analytics.repository.js";
 import { AnalyticsService } from "./services/analytics.service.js";
 import { AnalyticsWorker } from "./services/analytics-worker.js";
+import { BillingRepository } from "./repositories/billing.repository.js";
+import { BillingService } from "./services/billing.service.js";
+import { BillingWorker } from "./services/billing-worker.js";
+import { NotificationRepository } from "./repositories/notification.repository.js";
+import { NotificationWorker } from "./services/notification-worker.js";
+import { createBillingAdapter } from "./billing/adapter.js";
 
 const leads = new LeadRepository(supabase);
 const events = new WebhookRepository(supabase);
@@ -63,6 +69,11 @@ const automation = new AutomationService(automationRepository, domain, genericDo
 const analyticsRepository = new AnalyticsRepository(supabase);
 const analytics = new AnalyticsService(analyticsRepository);
 const analyticsWorker = new AnalyticsWorker(analyticsRepository);
+const billingRepository = new BillingRepository(supabase);
+const notificationRepository = new NotificationRepository(supabase);
+const billing = new BillingService(billingRepository, createBillingAdapter());
+const billingWorker = new BillingWorker(billingRepository, notificationRepository);
+const notificationWorker = new NotificationWorker(notificationRepository);
 const inboxRepository = new InboxRepository(supabase);
 const inbox = new InboxService(inboxRepository, flowEngine);
 const flowJobs = new FlowJobWorker(flowRuntimeRepository, flowEngine);
@@ -98,6 +109,11 @@ const app = createApp({
   automation,
   analytics,
   analyticsWorker,
+  billing,
+  billingWorker,
+  notifications: notificationRepository,
+  notificationWorker,
+  database: supabase,
   meta,
 });
 
@@ -111,6 +127,8 @@ if (!process.env.VERCEL) {
     flowJobs.start();
     contactDataJobs.start();
     analyticsWorker.start();
+    billingWorker.start();
+    notificationWorker.start();
     logger.info(
       {
         port: env.PORT,
@@ -129,6 +147,8 @@ if (!process.env.VERCEL) {
     flowJobs.stop();
     contactDataJobs.stop();
     analyticsWorker.stop();
+    billingWorker.stop();
+    notificationWorker.stop();
     server.close((error) => {
       if (error) {
         logger.error({ err: error }, "Erro ao encerrar servidor");

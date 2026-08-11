@@ -42,6 +42,9 @@ import type {
   AnalyticsDashboard,
   UsageSummary,
   OperationalAlert,
+  BillingPrice,
+  BillingStatus,
+  OnboardingState,
 } from "./types";
 
 export class ApiError extends Error {
@@ -145,7 +148,7 @@ export const api = {
   },
   async inviteMember(email: string, role: Exclude<WorkspaceRole, "owner">) {
     const response = await request<{
-      data: { id: string; delivery: "manual"; inviteUrl: string };
+      data: { id: string; delivery: "manual" | "queued"; inviteUrl: string };
     }>("/auth/invitations", {
       method: "POST",
       body: JSON.stringify({ email, role }),
@@ -442,6 +445,13 @@ export const api = {
   async operationalAlerts() { const response = await request<{ data: OperationalAlert[] }>("/analytics/alerts"); return response.data; },
   async refreshAnalytics(input: { from: string; to: string; reason: string; requestKey: string }) { const response = await request<{ data: unknown }>("/analytics/refresh", { method: "POST", body: JSON.stringify({ ...input, confirm: true }) }); return response.data; },
   async transitionOperationalAlert(alertId: string, action: "acknowledge" | "resolve", reason: string) { const response = await request<{ data: OperationalAlert }>(`/analytics/alerts/${alertId}/transition`, { method: "POST", body: JSON.stringify({ action, reason, confirm: true }) }); return response.data; },
+  async billingCatalog() { const response = await request<{ data: { configured: boolean; provider: string; environment: string; prices: BillingPrice[] } }>("/billing/catalog"); return response.data; },
+  async billingStatus() { const response = await request<{ data: BillingStatus }>("/billing/status"); return response.data; },
+  async createCheckout(priceId: string, idempotencyKey: string) { const response = await request<{ data: { id: string; checkout_url: string; status: string; environment: string } }>("/billing/checkout", { method: "POST", body: JSON.stringify({ priceId, idempotencyKey, returnPath: "/#billing" }) }); return response.data; },
+  async completeSandboxCheckout(sessionId: string) { const response = await request<{ data: unknown }>(`/billing/sandbox/sessions/${sessionId}/complete`, { method: "POST" }); return response.data; },
+  async billingPortal() { const response = await request<{ data: { url: string } }>("/billing/portal", { method: "POST", body: JSON.stringify({ returnPath: "/#billing" }) }); return response.data; },
+  async onboarding() { const response = await request<{ data: OnboardingState }>("/billing/onboarding"); return response.data; },
+  async setOnboardingVisibility(dismissed: boolean) { await request("/billing/onboarding/visibility", { method: "POST", body: JSON.stringify({ dismissed }) }); },
   async platformSession() {
     const response = await request<{ data: PlatformIdentity }>("/platform/session");
     return response.data;
