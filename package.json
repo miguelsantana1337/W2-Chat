@@ -17,6 +17,7 @@
     "build:api": "tsc -p tsconfig.json",
     "build:web": "vite build --config web/vite.config.ts",
     "start": "node dist/src/server.js",
+    "spec:check": "node scripts/validate-specs.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest"

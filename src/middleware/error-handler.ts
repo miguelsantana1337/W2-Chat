@@ -25,6 +25,7 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, _next) => {
   res.status(appError.statusCode).json({
     error: appError.code,
     message: appError.message,
+    requestId: req.id,
     ...(env.NODE_ENV === "development" && appError.details
       ? { details: appError.details }
       : {}),

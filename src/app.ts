@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import express from "express";
@@ -16,6 +15,7 @@ import type { MetaClient } from "./services/meta-client.js";
 import { adminSessionRouter } from "./routes/admin-session.routes.js";
 import { cronRouter } from "./routes/cron.routes.js";
 import { logger } from "./lib/logger.js";
+import { resolveRequestId } from "./lib/request-context.js";
 
 export interface AppDependencies {
   leads: LeadRepository;
@@ -42,7 +42,7 @@ export function createApp(dependencies: AppDependencies) {
     pinoHttp({
       logger,
       genReqId: (req, res) => {
-        const requestId = req.headers["x-request-id"]?.toString() ?? randomUUID();
+        const requestId = resolveRequestId(req.headers["x-request-id"]);
         res.setHeader("x-request-id", requestId);
         return requestId;
       },

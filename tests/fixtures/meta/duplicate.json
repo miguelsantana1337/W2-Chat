@@ -1,0 +1,29 @@
+{
+  "object": "instagram",
+  "entry": [
+    {
+      "id": "ig_account_fixture_001",
+      "time": 1760000004,
+      "messaging": [
+        {
+          "sender": { "id": "ig_user_fixture_001" },
+          "recipient": { "id": "ig_account_fixture_001" },
+          "timestamp": 1760000004000,
+          "message": {
+            "mid": "message_fixture_duplicate_001",
+            "text": "Evento entregue duas vezes"
+          }
+        },
+        {
+          "sender": { "id": "ig_user_fixture_001" },
+          "recipient": { "id": "ig_account_fixture_001" },
+          "timestamp": 1760000004000,
+          "message": {
+            "mid": "message_fixture_duplicate_001",
+            "text": "Evento entregue duas vezes"
+          }
+        }
+      ]
+    }
+  ]
+}

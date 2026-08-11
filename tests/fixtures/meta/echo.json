@@ -1,0 +1,21 @@
+{
+  "object": "instagram",
+  "entry": [
+    {
+      "id": "ig_account_fixture_001",
+      "time": 1760000003,
+      "messaging": [
+        {
+          "sender": { "id": "ig_account_fixture_001" },
+          "recipient": { "id": "ig_user_fixture_001" },
+          "timestamp": 1760000003000,
+          "message": {
+            "mid": "message_fixture_echo_001",
+            "text": "Mensagem enviada pela própria conta",
+            "is_echo": true
+          }
+        }
+      ]
+    }
+  ]
+}

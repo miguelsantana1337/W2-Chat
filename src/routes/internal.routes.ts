@@ -6,6 +6,7 @@ import { requireInternalApiKey } from "../middleware/admin-auth.js";
 import type { LeadRepository } from "../repositories/lead.repository.js";
 import type { SettingsService } from "../services/settings.service.js";
 import type { MetaClient } from "../services/meta-client.js";
+import { featureFlags } from "../config/runtime-feature-flags.js";
 
 const listSchema = z.object({
   status: z.enum(LEAD_STATUSES).optional(),
@@ -21,6 +22,9 @@ const statusSchema = z.object({
 });
 
 const uuidSchema = z.uuid();
+const workspaceDiagnosticSchema = z.object({
+  workspaceId: z.string().trim().min(1).max(128).optional(),
+});
 
 const optionalUrl = z.preprocess(
   (value) => (value === "" ? undefined : value),
@@ -80,6 +84,15 @@ export function internalRouter(
     try {
       const data = await leads.getDashboardStats();
       res.json({ data });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get("/diagnostics/feature-flags", (req, res, next) => {
+    try {
+      const { workspaceId } = workspaceDiagnosticSchema.parse(req.query);
+      res.json({ data: featureFlags.diagnostics(workspaceId) });
     } catch (error) {
       next(error);
     }

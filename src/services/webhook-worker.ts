@@ -58,10 +58,23 @@ export class WebhookWorker {
             await this.conversations.process(event);
             await this.events.markProcessed(event.id);
             processed += 1;
+            logger.debug(
+              {
+                eventId: event.id,
+                providerEventId: event.provider_event_id,
+                channelAccountId: event.ig_account_id,
+              },
+              "Webhook processado",
+            );
           } catch (error) {
             const message = error instanceof Error ? error.message : "Erro desconhecido";
             logger.error(
-              { err: error, webhookEventId: event.id, providerEventId: event.provider_event_id },
+              {
+                err: error,
+                eventId: event.id,
+                providerEventId: event.provider_event_id,
+                channelAccountId: event.ig_account_id,
+              },
               "Falha ao processar webhook",
             );
             await this.events.markFailed(

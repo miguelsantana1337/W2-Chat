@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import type { NewWebhookEvent } from "../repositories/webhook.repository.js";
 import type { MetaWebhookBody } from "../types/meta.js";
 
+export const NORMALIZED_WEBHOOK_VERSION = 1;
+
 function hash(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
@@ -16,6 +18,7 @@ export function normalizeMetaWebhook(body: MetaWebhookBody): NewWebhookEvent[] {
     for (const messaging of entry.messaging ?? []) {
       const messageId = messaging.message?.mid;
       const payload = {
+        schemaVersion: NORMALIZED_WEBHOOK_VERSION,
         object: body.object ?? "instagram",
         accountId,
         messaging,
@@ -36,6 +39,7 @@ export function normalizeMetaWebhook(body: MetaWebhookBody): NewWebhookEvent[] {
     for (const change of changes) {
       const field = change.field ?? "unknown";
       const payload = {
+        schemaVersion: NORMALIZED_WEBHOOK_VERSION,
         object: body.object ?? "instagram",
         accountId,
         field,
@@ -55,4 +59,3 @@ export function normalizeMetaWebhook(body: MetaWebhookBody): NewWebhookEvent[] {
 
   return events;
 }
-

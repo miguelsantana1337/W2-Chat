@@ -4,6 +4,12 @@ Backend Node.js + TypeScript que recebe webhooks da Meta, identifica comentário
 
 O projeto também inclui um painel administrativo responsivo para configurar a integração, editar todas as mensagens, acompanhar leads e validar os prints recebidos.
 
+## Evolução para plataforma
+
+O pacote [W2 Chat Platform V1](./specs/platform-v1/README.md) é a fonte de verdade para evoluir esta automação específica para um SaaS multi-tenant de chatbots determinísticos e sem IA. Ele contém requisitos, arquitetura, domínio de dados, backlog de 17 sprints, cenários de aceite, gates de release, riscos e ADRs.
+
+O desenvolvimento é executado na ordem desse pacote. O [checklist de App Review](./docs/meta-app-review/README.md) acompanha a dependência externa da Meta desde o Sprint 0.
+
 ## Fluxo implementado
 
 1. A Meta envia um webhook de comentário.

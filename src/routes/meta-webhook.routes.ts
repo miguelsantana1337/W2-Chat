@@ -62,6 +62,17 @@ export function metaWebhookRouter(
       const normalizedEvents = normalizeMetaWebhook(body);
       await events.enqueue(normalizedEvents);
 
+      for (const event of normalizedEvents) {
+        req.log.info(
+          {
+            eventId: event.providerEventId,
+            eventType: event.eventType,
+            channelAccountId: event.igAccountId,
+          },
+          "Webhook Meta aceito",
+        );
+      }
+
       scheduleBackground(worker.runUntilIdle());
       res.status(200).json({ received: true, events: normalizedEvents.length });
     } catch (error) {

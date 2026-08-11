@@ -1,0 +1,20 @@
+{
+  "object": "instagram",
+  "entry": [
+    {
+      "id": "ig_account_fixture_001",
+      "time": 1760000001,
+      "messaging": [
+        {
+          "sender": { "id": "ig_user_fixture_001" },
+          "recipient": { "id": "ig_account_fixture_001" },
+          "timestamp": 1760000001000,
+          "message": {
+            "mid": "message_fixture_001",
+            "text": "Maria Fixture"
+          }
+        }
+      ]
+    }
+  ]
+}

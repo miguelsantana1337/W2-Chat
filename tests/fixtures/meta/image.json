@@ -1,0 +1,27 @@
+{
+  "object": "instagram",
+  "entry": [
+    {
+      "id": "ig_account_fixture_001",
+      "time": 1760000002,
+      "messaging": [
+        {
+          "sender": { "id": "ig_user_fixture_001" },
+          "recipient": { "id": "ig_account_fixture_001" },
+          "timestamp": 1760000002000,
+          "message": {
+            "mid": "message_fixture_image_001",
+            "attachments": [
+              {
+                "type": "image",
+                "payload": {
+                  "url": "https://example.invalid/fixtures/proof-image.jpg"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

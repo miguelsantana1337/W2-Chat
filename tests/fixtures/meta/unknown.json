@@ -1,0 +1,18 @@
+{
+  "object": "instagram",
+  "entry": [
+    {
+      "id": "ig_account_fixture_001",
+      "time": 1760000005,
+      "changes": [
+        {
+          "field": "future_fixture_event",
+          "value": {
+            "id": "unknown_fixture_001",
+            "text": "Payload propositalmente não suportado"
+          }
+        }
+      ]
+    }
+  ]
+}
