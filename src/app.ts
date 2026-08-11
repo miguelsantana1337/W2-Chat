@@ -40,6 +40,8 @@ import { integrationCredentialRouter } from "./routes/integration-credential.rou
 import type { CrmService } from "./services/crm.service.js";
 import { crmRouter } from "./routes/crm.routes.js";
 import type { ContactDataJobWorker } from "./services/contact-data-job-worker.js";
+import type { InboxService } from "./services/inbox.service.js";
+import { inboxRouter } from "./routes/inbox.routes.js";
 
 export interface AppDependencies {
   leads: LeadRepository;
@@ -53,6 +55,7 @@ export interface AppDependencies {
   integrationCredentials: IntegrationCredentialRepository;
   crm: CrmService;
   contactDataJobs: ContactDataJobWorker;
+  inbox: InboxService;
   meta: MetaClient;
   outbox: OutboundDispatcher;
   mediaWorker: MediaCaptureWorker;
@@ -141,6 +144,13 @@ export function createApp(dependencies: AppDependencies) {
     requireUserSession(dependencies.auth),
     requireWorkspaceContext(dependencies.identities),
     flowRuntimeRouter(dependencies.flowEngine),
+  );
+  app.use(
+    "/inbox",
+    requireSameOrigin,
+    requireUserSession(dependencies.auth),
+    requireWorkspaceContext(dependencies.identities),
+    inboxRouter(dependencies.inbox),
   );
   app.use(
     "/crm",

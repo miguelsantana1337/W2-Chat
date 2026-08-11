@@ -348,6 +348,26 @@ export interface CrmJob {
   created_rows?: number; updated_rows?: number; expires_at?: string | null; created_at: string; last_error: string | null;
 }
 
+export interface InboxConversation {
+  id: string; status: "open" | "pending" | "closed" | "blocked";
+  automation_status: "active" | "paused_by_human" | "paused_policy" | "none";
+  automation_pause_reason: string | null; assigned_to: string | null; revision: number;
+  last_message_at: string; last_inbound_at: string | null; messaging_window_expires_at: string | null;
+  contact: { id: string; display_name: string | null; email: string | null; phone: string | null };
+  channel: { id: string; provider: string; username: string | null; status: string };
+  last_message: { direction: string; sender_type: string; content: { type?: string; text?: string }; status: string; at: string } | null;
+  unread_count: number;
+}
+export interface InboxTranscriptItem {
+  id: string; kind: "message" | "note" | "system"; direction?: "inbound" | "outbound";
+  sender_type: "contact" | "automation" | "human" | "system"; content: Record<string, unknown>;
+  status: string; created_at: string; provider_occurred_at?: string | null; flow_execution_id?: string | null;
+  media?: { id: string; media_type: string; capture_status: string; storage_path: string | null } | null;
+}
+export interface QuickReply {
+  id: string; name: string; shortcut: string; body: string; sort_order: number; archived_at: string | null;
+}
+
 export interface FlowValidationIssue {
   severity: "error" | "warning";
   code: string;

@@ -33,6 +33,9 @@ import type {
   ContactTimelineEvent,
   SavedSegment,
   CrmJob,
+  InboxConversation,
+  InboxTranscriptItem,
+  QuickReply,
 } from "./types";
 
 export class ApiError extends Error {
@@ -391,6 +394,33 @@ export const api = {
   },
   async exportJobs() { const response = await request<{ data: CrmJob[] }>("/crm/exports"); return response.data; },
   async contactExportDownload(exportId: string) { const response = await request<{ data: { url: string } }>(`/crm/exports/${exportId}/download`); return response.data; },
+  async inboxConversations(filters: Record<string, string | undefined> = {}) {
+    const query = new URLSearchParams(Object.entries(filters).filter((entry): entry is [string, string] => Boolean(entry[1])));
+    const response = await request<{ data: { items: InboxConversation[]; nextCursor: { at: string; id: string } | null } }>(`/inbox/conversations?${query}`); return response.data;
+  },
+  async inboxConversation(conversationId: string) {
+    const response = await request<{ data: InboxConversation & Record<string, unknown> }>(`/inbox/conversations/${conversationId}`); return response.data;
+  },
+  async inboxTranscript(conversationId: string, cursor?: { at: string; id: string }) {
+    const query = cursor ? `?cursorAt=${encodeURIComponent(cursor.at)}&cursorId=${encodeURIComponent(cursor.id)}` : "";
+    const response = await request<{ data: { items: InboxTranscriptItem[]; nextCursor: { at: string; id: string } | null } }>(`/inbox/conversations/${conversationId}/transcript${query}`); return response.data;
+  },
+  async markInboxRead(conversationId: string) { return request<void>(`/inbox/conversations/${conversationId}/read`, { method: "POST" }); },
+  async updateInboxConversation(conversationId: string, input: { expectedRevision: number; commandId: string; status?: string; assignedTo?: string | null }) {
+    const response = await request<{ data: InboxConversation }>(`/inbox/conversations/${conversationId}`, { method: "PATCH", body: JSON.stringify(input) }); return response.data;
+  },
+  async takeInboxConversation(conversationId: string, expectedRevision: number) {
+    const response = await request<{ data: InboxConversation }>(`/inbox/conversations/${conversationId}/take`, { method: "POST", body: JSON.stringify({ expectedRevision, commandId: crypto.randomUUID() }) }); return response.data;
+  },
+  async addInboxNote(conversationId: string, body: string) { return request<{ data: unknown }>(`/inbox/conversations/${conversationId}/notes`, { method: "POST", body: JSON.stringify({ body }) }); },
+  async inboxPolicy(conversationId: string) { const response = await request<{ data: { decision: string; reason: string } }>(`/inbox/conversations/${conversationId}/policy`); return response.data; },
+  async sendInboxReply(conversationId: string, body: string, commandId: string) { return request<{ data: { commandId: string } }>(`/inbox/conversations/${conversationId}/replies`, { method: "POST", body: JSON.stringify({ body, commandId }) }); },
+  async resumeInboxAutomation(conversationId: string, input: { expectedRevision: number; action: "continue" | "end" | "start_flow"; executionId?: string; flowId?: string }) {
+    const response = await request<{ data: InboxConversation }>(`/inbox/conversations/${conversationId}/automation/resume`, { method: "POST", body: JSON.stringify({ ...input, commandId: crypto.randomUUID() }) }); return response.data;
+  },
+  async quickReplies() { const response = await request<{ data: QuickReply[] }>("/inbox/quick-replies"); return response.data; },
+  async createQuickReply(input: { name: string; shortcut: string; body: string; sortOrder: number }) { const response = await request<{ data: QuickReply }>("/inbox/quick-replies", { method: "POST", body: JSON.stringify(input) }); return response.data; },
+  async updateQuickReply(replyId: string, input: Partial<{ name: string; shortcut: string; body: string; sortOrder: number; archived: boolean }>) { const response = await request<{ data: QuickReply }>(`/inbox/quick-replies/${replyId}`, { method: "PATCH", body: JSON.stringify(input) }); return response.data; },
   async platformSession() {
     const response = await request<{ data: PlatformIdentity }>("/platform/session");
     return response.data;

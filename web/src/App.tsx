@@ -21,15 +21,17 @@ import { OperationsPage } from "./components/OperationsPage";
 import { MembersPage } from "./components/MembersPage";
 import { PlatformConsolePage } from "./components/PlatformConsolePage";
 import { FlowBuilderPage } from "./components/FlowBuilderPage";
+import { InboxPage } from "./components/InboxPage";
 import type { AuthSession, WorkspaceMembership, WorkspaceRole } from "./types";
 
-type View = "overview" | "flows" | "leads" | "operations" | "members" | "settings";
+type View = "overview" | "flows" | "leads" | "inbox" | "operations" | "members" | "settings";
 type Toast = { message: string; tone: "success" | "error" } | null;
 
 const navItems = [
   { id: "overview" as const, label: "Visão geral", icon: BarChart3, roles: null },
   { id: "flows" as const, label: "Fluxos", icon: Workflow, roles: ["owner", "admin", "builder"] as WorkspaceRole[] },
   { id: "leads" as const, label: "Contatos", icon: UsersRound, roles: null },
+  { id: "inbox" as const, label: "Inbox", icon: MessageCircleMore, roles: ["owner", "admin", "operator"] as WorkspaceRole[] },
   { id: "operations" as const, label: "Operações", icon: Activity, roles: ["owner", "admin", "operator"] as WorkspaceRole[] },
   { id: "members" as const, label: "Equipe", icon: UserRoundCog, roles: ["owner", "admin"] as WorkspaceRole[] },
   { id: "settings" as const, label: "Configuração", icon: Settings2, roles: ["owner", "admin"] as WorkspaceRole[] },
@@ -516,6 +518,7 @@ export function App() {
         {view === "overview" && <OverviewPage {...pageProps} navigate={navigate} />}
         {view === "flows" && <FlowBuilderPage {...pageProps} />}
         {view === "leads" && <ContactsPage {...pageProps} />}
+        {view === "inbox" && <InboxPage {...pageProps} canManageQuickReplies={["owner", "admin"].includes(activeMembership.role)} />}
         {view === "operations" && <OperationsPage {...pageProps} />}
         {view === "members" && (
           <MembersPage

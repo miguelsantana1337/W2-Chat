@@ -32,6 +32,8 @@ import { ProtectedWebhookService } from "./services/protected-webhook.service.js
 import { CrmRepository } from "./repositories/crm.repository.js";
 import { CrmService } from "./services/crm.service.js";
 import { ContactDataJobWorker } from "./services/contact-data-job-worker.js";
+import { InboxRepository } from "./repositories/inbox.repository.js";
+import { InboxService } from "./services/inbox.service.js";
 
 const leads = new LeadRepository(supabase);
 const events = new WebhookRepository(supabase);
@@ -51,6 +53,8 @@ const flowRuntimeRepository = new FlowRuntimeRepository(supabase);
 const integrationCredentials = new IntegrationCredentialRepository(supabase);
 const protectedWebhooks = new ProtectedWebhookService(integrationCredentials);
 const flowEngine = new FlowEngineService(flowRuntimeRepository, protectedWebhooks);
+const inboxRepository = new InboxRepository(supabase);
+const inbox = new InboxService(inboxRepository, flowEngine);
 const flowJobs = new FlowJobWorker(flowRuntimeRepository, flowEngine);
 const channelPolicy = new ChannelPolicyService(flowRuntimeRepository);
 const settingsRepository = new SettingsRepository(supabase);
@@ -80,6 +84,7 @@ const app = createApp({
   integrationCredentials,
   crm,
   contactDataJobs,
+  inbox,
   meta,
 });
 
