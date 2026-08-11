@@ -345,6 +345,41 @@ img { max-width: 100%; }
 .webhook-card > div > span { color: #75817b; font-size: 8px; font-weight: 750; text-transform: uppercase; }
 .webhook-card code { overflow: hidden; color: var(--forest); font-family: ui-monospace, monospace; font-size: 9px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .webhook-card small { color: #8c9691; font-size: 8px; }
+.settings-workspace-name { max-width: 520px; margin: 24px 0; }
+.channel-empty { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 22px; border: 1px solid #d9ddd2; border-radius: 13px; background: linear-gradient(135deg, #f4f7ef, #eef2e9); }
+.channel-empty__icon, .channel-card__avatar { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 14px; background: var(--forest); color: var(--lime); }
+.channel-empty h3 { margin: 0 0 5px; color: var(--forest); font-family: "Newsreader Variable", Georgia, serif; font-size: 22px; }
+.channel-empty p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.55; }
+.channel-card { display: flex; flex-direction: column; gap: 18px; padding: 22px; border: 1px solid #b9ddc7; border-radius: 13px; background: #f1f8f3; }
+.channel-card--degraded, .channel-card--expired, .channel-card--revoked, .channel-card--disconnected, .channel-card--error { border-color: #e5c8b5; background: #fff8f1; }
+.channel-card__identity { display: flex; align-items: center; gap: 14px; }
+.channel-card__identity > div { display: flex; flex-direction: column; min-width: 0; }
+.channel-card__identity strong { margin: 3px 0; color: var(--forest); font-family: "Newsreader Variable", Georgia, serif; font-size: 24px; overflow-wrap: anywhere; }
+.channel-card__identity small { color: var(--muted); font-size: 9px; }
+.channel-card__details { display: flex; flex-wrap: wrap; gap: 9px 18px; padding: 13px 0; border-top: 1px solid rgb(41 91 68 / 12%); border-bottom: 1px solid rgb(41 91 68 / 12%); color: #53665d; font-size: 9px; }
+.channel-card__details span { display: inline-flex; align-items: center; gap: 6px; }
+.channel-card__details svg { color: var(--green); }
+.channel-card__actions { display: flex; align-items: center; gap: 14px; }
+.text-button--danger { color: #a44b42; }
+.channel-notice { display: flex; align-items: flex-start; gap: 11px; padding: 14px; border-radius: 10px; font-size: 9px; line-height: 1.5; }
+.channel-notice > svg { flex: 0 0 auto; }
+.channel-notice > div { display: flex; flex-direction: column; gap: 2px; }
+.channel-notice--warning { border: 1px solid #eccda8; background: #fff1df; color: #8d5929; }
+.channel-privacy { display: flex; align-items: flex-start; gap: 12px; margin-top: 20px; padding: 16px; border-radius: 11px; background: #f4f3ed; color: #607169; }
+.channel-privacy > svg { flex: 0 0 auto; color: var(--green); }
+.channel-privacy strong { color: var(--ink); font-size: 10px; }
+.channel-privacy p { margin: 4px 0 0; font-size: 9px; line-height: 1.55; }
+.meta-account-dialog header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.meta-account-list { display: flex; flex-direction: column; gap: 9px; margin: 20px 0 0; padding: 0; border: 0; }
+.meta-account-list legend { margin-bottom: 9px; color: var(--ink); font-size: 10px; font-weight: 750; }
+.meta-account-option { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 11px; padding: 13px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.meta-account-option:hover, .meta-account-option--selected { border-color: var(--green); background: #f0f7ef; }
+.meta-account-option > span:nth-of-type(1) { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: var(--forest); color: var(--lime); }
+.meta-account-option > span:nth-of-type(2) { display: flex; flex-direction: column; min-width: 0; }
+.meta-account-option strong { overflow-wrap: anywhere; font-size: 10px; }
+.meta-account-option small { margin-top: 3px; color: var(--muted); font-size: 8px; }
+.meta-account-option > input { width: 15px; height: 15px; accent-color: var(--green); }
+.meta-account-option > svg { color: var(--green); }
 .campaign-keyword { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 23px; padding: 18px; border-radius: 12px; background: var(--forest); color: white; }
 .campaign-keyword p { margin: 7px 0 0; color: #a9beb3; font-size: 9px; }
 .campaign-keyword label { display: flex; align-items: center; width: min(260px, 50%); height: 52px; padding: 0 13px; border: 1px solid rgb(255 255 255 / 12%); border-radius: 10px; background: rgb(255 255 255 / 7%); }
@@ -486,6 +521,9 @@ img { max-width: 100%; }
   .save-bar .button { width: 100%; }
   .webhook-card { grid-template-columns: auto minmax(0, 1fr); }
   .webhook-card > button { grid-column: 1 / -1; width: 100%; }
+  .channel-empty { grid-template-columns: auto minmax(0, 1fr); }
+  .channel-empty > button { grid-column: 1 / -1; width: 100%; }
+  .channel-card__actions { align-items: stretch; flex-direction: column; }
   .status-actions { grid-template-columns: 1fr; }
   .operations-filter { max-width: none; }
   .member-invite-form { grid-template-columns: 1fr; padding: 15px; }

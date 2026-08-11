@@ -27,12 +27,16 @@ import { logger } from "./lib/logger.js";
 import { resolveRequestId } from "./lib/request-context.js";
 import { requirePlatformUser } from "./middleware/platform-auth.js";
 import { platformRouter } from "./routes/platform.routes.js";
+import { channelRouter } from "./routes/channel.routes.js";
+import { channelOAuthCallbackRouter } from "./routes/channel-oauth-callback.routes.js";
+import type { MetaChannelService } from "./services/meta-channel.service.js";
 
 export interface AppDependencies {
   leads: LeadRepository;
   events: WebhookRepository;
   worker: WebhookWorker;
   settings: SettingsService;
+  metaChannels: MetaChannelService;
   meta: MetaClient;
   outbox: OutboundDispatcher;
   mediaWorker: MediaCaptureWorker;
@@ -64,6 +68,9 @@ export function createApp(dependencies: AppDependencies) {
         res.setHeader("x-request-id", requestId);
         return requestId;
       },
+      autoLogging: {
+        ignore: (req) => req.url?.startsWith("/channels/instagram/oauth/callback") ?? false,
+      },
     }),
   );
   app.use(
@@ -80,6 +87,10 @@ export function createApp(dependencies: AppDependencies) {
   });
   app.use("/auth", authRouter(dependencies.auth, dependencies.identities));
   app.use(
+    "/channels",
+    channelOAuthCallbackRouter(dependencies.auth, dependencies.metaChannels),
+  );
+  app.use(
     "/api/cron",
     cronRouter(dependencies.worker, dependencies.mediaWorker, dependencies.outbox),
   );
@@ -91,7 +102,15 @@ export function createApp(dependencies: AppDependencies) {
       dependencies.mediaWorker,
       dependencies.outbox,
       dependencies.settings,
+      dependencies.metaChannels,
     ),
+  );
+  app.use(
+    "/channels",
+    requireSameOrigin,
+    requireUserSession(dependencies.auth),
+    requireWorkspaceContext(dependencies.identities),
+    channelRouter(dependencies.metaChannels),
   );
   app.use(
     "/platform",
@@ -118,7 +137,7 @@ export function createApp(dependencies: AppDependencies) {
   const webIndex = resolve(webDirectory, "index.html");
   if (existsSync(webIndex)) {
     app.use(express.static(webDirectory, { index: false, maxAge: "1h" }));
-    app.get(/^(?!\/(?:health|webhooks|internal|auth|platform)(?:\/|$)).*/, (_req, res) => {
+    app.get(/^(?!\/(?:health|webhooks|internal|auth|platform|channels)(?:\/|$)).*/, (_req, res) => {
       res.sendFile(webIndex);
     });
   }

@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(11);
+select plan(16);
 
 select has_column('public', 'leads', 'workspace_id', 'leads: ownership column exists');
 select col_not_null('public', 'leads', 'workspace_id', 'leads: ownership is mandatory');
@@ -31,6 +31,18 @@ insert into app_settings (workspace_id, singleton_key, meta_ig_account_id)
 values
   ('a0000000-0000-4000-8000-000000000001', 'default', 'ig-account-a'),
   ('b0000000-0000-4000-8000-000000000002', 'default', 'ig-account-b');
+
+insert into channel_accounts (
+  id, workspace_id, external_account_id, display_name, connection_status
+) values
+  ('a4000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000001', 'ig-oauth-a', 'OAuth A', 'active'),
+  ('b4000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000002', 'ig-oauth-b', 'OAuth B', 'active');
+
+insert into channel_credentials (
+  channel_account_id, encrypted_access_token, token_fingerprint
+) values
+  ('a4000000-0000-4000-8000-000000000001', 'encrypted-a', 'fingerprint-a'),
+  ('b4000000-0000-4000-8000-000000000002', 'encrypted-b', 'fingerprint-b');
 
 insert into instagram_users (
   id, workspace_id, ig_account_id, instagram_scoped_user_id
@@ -92,6 +104,38 @@ select results_eq(
 select is_empty(
   $$select name from storage.objects where name like 'b0000000-%'$$,
   'storage/select/owner: foreign workspace prefix is invisible'
+);
+
+select policies_are(
+  'public',
+  'channel_accounts',
+  array['channel_accounts_member_select'],
+  'channel_accounts/select: workspace membership policy exists'
+);
+
+select results_eq(
+  $$select external_account_id from channel_accounts order by external_account_id$$,
+  array['ig-oauth-a'::text],
+  'channel_accounts/select/owner: own OAuth connection is visible'
+);
+
+select is_empty(
+  $$select id from channel_accounts where external_account_id = 'ig-oauth-b'$$,
+  'channel_accounts/select/owner: foreign OAuth connection is invisible'
+);
+
+select throws_ok(
+  $$select * from channel_credentials$$,
+  '42501',
+  'permission denied for table channel_credentials',
+  'channel_credentials/select/owner: encrypted credential is backend-only'
+);
+
+select throws_ok(
+  $$select * from unrouted_webhook_events$$,
+  '42501',
+  'permission denied for table unrouted_webhook_events',
+  'unrouted_webhook_events/select/owner: global routing diagnostics are backend-only'
 );
 
 reset role;

@@ -5,7 +5,6 @@ import {
   validateAnswer,
 } from "../domain/conversation.js";
 import { logger } from "../lib/logger.js";
-import { AppError } from "../lib/app-error.js";
 import { DependencyNotReadyError } from "../lib/dependency-not-ready.js";
 import { LeadRepository } from "../repositories/lead.repository.js";
 import type { WebhookEventRecord } from "../types/domain.js";
@@ -30,30 +29,40 @@ export class ConversationService {
 
   async process(event: WebhookEventRecord) {
     if (event.event_type === "comment") {
-      await this.processComment(event.workspace_id, event.payload as StoredCommentPayload);
+      await this.processComment(
+        event.workspace_id,
+        event.ig_account_id,
+        event.payload as StoredCommentPayload,
+      );
       return;
     }
 
     if (event.event_type === "message") {
-      await this.processMessage(event.workspace_id, event.payload as StoredMessagePayload);
+      await this.processMessage(
+        event.workspace_id,
+        event.ig_account_id,
+        event.payload as StoredMessagePayload,
+      );
       return;
     }
 
     logger.debug({ eventType: event.event_type }, "Webhook ignorado por não fazer parte do fluxo");
   }
 
-  private async processComment(workspaceId: string, payload: StoredCommentPayload) {
+  private async processComment(
+    workspaceId: string,
+    trustedAccountId: string | null,
+    payload: StoredCommentPayload,
+  ) {
     const settings = await this.settings.getRuntimeSettings(workspaceId);
-    if (!settings.metaIgAccountId) {
-      throw new AppError("Conta do Instagram não configurada", 503, "META_NOT_CONFIGURED");
-    }
     const comment = payload.value;
     const commentId = comment?.id;
     const commentText = comment?.text ?? "";
-    const accountId = payload.accountId ?? settings.metaIgAccountId;
+    const accountId = trustedAccountId;
 
     if (
-      accountId !== settings.metaIgAccountId ||
+      !accountId ||
+      (payload.accountId !== undefined && payload.accountId !== accountId) ||
       !commentId ||
       !containsKeyword(commentText, settings.giveawayKeyword)
     ) {
@@ -126,18 +135,20 @@ export class ConversationService {
     });
   }
 
-  private async processMessage(workspaceId: string, payload: StoredMessagePayload) {
+  private async processMessage(
+    workspaceId: string,
+    trustedAccountId: string | null,
+    payload: StoredMessagePayload,
+  ) {
     const settings = await this.settings.getRuntimeSettings(workspaceId);
-    if (!settings.metaIgAccountId) {
-      throw new AppError("Conta do Instagram não configurada", 503, "META_NOT_CONFIGURED");
-    }
-    const accountId = payload.accountId ?? settings.metaIgAccountId;
+    const accountId = trustedAccountId;
     const event = payload.messaging;
     const message = event?.message;
     const senderId = event?.sender?.id;
 
     if (
-      accountId !== settings.metaIgAccountId ||
+      !accountId ||
+      (payload.accountId !== undefined && payload.accountId !== accountId) ||
       !message ||
       !senderId ||
       senderId === accountId ||

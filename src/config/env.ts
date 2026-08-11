@@ -17,13 +17,24 @@ const schema = z.object({
   SUPABASE_ANON_KEY: z.string().min(20),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(20),
   META_VERIFY_TOKEN: optionalSecret,
+  META_APP_ID: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
   META_APP_SECRET: optionalSecret,
+  META_OAUTH_REDIRECT_URI: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    z.url().optional(),
+  ),
+  META_OAUTH_SCOPES: z.string().default(
+    "pages_show_list,instagram_basic,pages_read_engagement,instagram_manage_comments,instagram_manage_messages",
+  ),
   META_ACCESS_TOKEN: optionalSecret,
   META_IG_ACCOUNT_ID: z.preprocess(
     (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
     z.string().min(1).optional(),
   ),
-  META_API_VERSION: z.string().regex(/^v\d+\.\d+$/).default("v23.0"),
+  META_API_VERSION: z.string().regex(/^v\d+\.\d+$/).default("v24.0"),
   META_GRAPH_BASE_URL: z
     .enum(["https://graph.instagram.com", "https://graph.facebook.com"])
     .default("https://graph.instagram.com"),
@@ -37,6 +48,10 @@ const schema = z.object({
   SETTINGS_ENCRYPTION_KEY: z
     .string()
     .regex(/^[a-f\d]{64}$/i, "Use 32 bytes em hexadecimal (64 caracteres)"),
+  OAUTH_STATE_SIGNING_KEY: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    z.string().regex(/^[a-f\d]{64}$/i).optional(),
+  ),
   ADMIN_SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(12),
   CRON_SECRET: z.preprocess(
     (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
@@ -82,6 +97,11 @@ export const env = {
   mediaAllowedHostSuffixes: parsed.data.MEDIA_ALLOWED_HOST_SUFFIXES.split(",")
     .map((host) => host.trim().toLowerCase())
     .filter(Boolean),
+  metaOAuthScopes: parsed.data.META_OAUTH_SCOPES.split(",")
+    .map((scope) => scope.trim())
+    .filter(Boolean),
+  oauthStateSigningKey:
+    parsed.data.OAUTH_STATE_SIGNING_KEY ?? parsed.data.SETTINGS_ENCRYPTION_KEY,
 };
 
 export type AppEnv = typeof env;

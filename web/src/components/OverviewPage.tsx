@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { api } from "../api";
 import { handleApiError } from "../App";
-import type { AdminSettings, DashboardStats, Lead } from "../types";
+import type { AdminSettings, DashboardStats, Lead, MetaChannelConnection } from "../types";
 import { EmptyState, PageLoader, SetupItem, StatusBadge, formatDate } from "./ui";
 
 interface Props {
@@ -22,14 +22,16 @@ interface Props {
 export function OverviewPage({ navigate, notify, onUnauthorized }: Props) {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [settings, setSettings] = useState<AdminSettings | null>(null);
+  const [channel, setChannel] = useState<MetaChannelConnection | null>(null);
   const [recent, setRecent] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    Promise.all([api.stats(), api.settings(), api.leads({ limit: 5 })])
-      .then(([statsData, settingsData, leadsData]) => {
+    Promise.all([api.stats(), api.settings(), api.metaConnection(), api.leads({ limit: 5 })])
+      .then(([statsData, settingsData, channelData, leadsData]) => {
         setStats(statsData);
         setSettings(settingsData);
+        setChannel(channelData);
         setRecent(leadsData.data);
       })
       .catch((error) => notify(handleApiError(error, onUnauthorized), "error"))
@@ -69,8 +71,9 @@ export function OverviewPage({ navigate, notify, onUnauthorized }: Props) {
     },
   ];
 
-  const setupCount = [settings?.isMetaReady, Boolean(settings?.publicBaseUrl), settings?.hasMetaVerifyToken]
-    .filter(Boolean).length;
+  const channelReady = channel?.connection?.status === "active";
+  const campaignReady = Boolean(settings?.giveawayKeyword && settings.welcomeMessage);
+  const setupCount = [channel?.configuration.ready, channelReady, campaignReady].filter(Boolean).length;
 
   return (
     <div className="page page--overview">
@@ -135,9 +138,9 @@ export function OverviewPage({ navigate, notify, onUnauthorized }: Props) {
           <h2>{setupCount === 3 ? "Integração pronta" : "Finalize a configuração"}</h2>
           <p>{setupCount === 3 ? "Tudo certo para receber comentários e responder no Direct." : "Faltam poucos passos para colocar sua automação no ar."}</p>
           <div className="setup-list">
-            <SetupItem done={Boolean(settings?.isMetaReady)}>Credenciais da Meta</SetupItem>
-            <SetupItem done={Boolean(settings?.publicBaseUrl)}>URL pública do servidor</SetupItem>
-            <SetupItem done={Boolean(settings?.hasMetaVerifyToken)}>Token de verificação</SetupItem>
+            <SetupItem done={Boolean(channel?.configuration.ready)}>Aplicativo W2 disponível</SetupItem>
+            <SetupItem done={channelReady}>Instagram conectado</SetupItem>
+            <SetupItem done={campaignReady}>Campanha configurada</SetupItem>
           </div>
           <button className="button button--secondary button--full" onClick={() => navigate("settings")}>
             {setupCount === 3 ? <><CheckCircle2 size={17} /> Revisar configuração</> : <>Continuar configuração <ArrowUpRight size={17} /></>}
@@ -147,4 +150,3 @@ export function OverviewPage({ navigate, notify, onUnauthorized }: Props) {
     </div>
   );
 }
-

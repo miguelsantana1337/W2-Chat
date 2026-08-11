@@ -15,6 +15,9 @@ import type {
   PlatformIdentity,
   PlatformWorkspace,
   WorkspaceDiagnostics,
+  MetaChannelConnection,
+  MetaAccountCandidate,
+  ChannelAccount,
 } from "./types";
 
 export class ApiError extends Error {
@@ -186,6 +189,41 @@ export const api = {
       { method: "POST" },
     );
     return response.data;
+  },
+  async metaConnection() {
+    const response = await request<{ data: MetaChannelConnection }>(
+      "/channels/instagram/connection",
+    );
+    return response.data;
+  },
+  async startMetaOAuth() {
+    const response = await request<{
+      data: { authorizationUrl: string; expiresAt: string };
+    }>("/channels/instagram/oauth/start", { method: "POST" });
+    return response.data;
+  },
+  async metaOAuthCandidates(sessionId: string) {
+    const response = await request<{ data: MetaAccountCandidate[] }>(
+      `/channels/instagram/oauth/sessions/${encodeURIComponent(sessionId)}/accounts`,
+    );
+    return response.data;
+  },
+  async connectMetaAccount(sessionId: string, candidateId: string) {
+    const response = await request<{ data: ChannelAccount }>(
+      `/channels/instagram/oauth/sessions/${encodeURIComponent(sessionId)}/connect`,
+      { method: "POST", body: JSON.stringify({ candidateId }) },
+    );
+    return response.data;
+  },
+  async checkMetaHealth() {
+    const response = await request<{ data: ChannelAccount }>(
+      "/channels/instagram/health",
+      { method: "POST" },
+    );
+    return response.data;
+  },
+  async disconnectMeta() {
+    return request<void>("/channels/instagram/connection", { method: "DELETE" });
   },
   async platformSession() {
     const response = await request<{ data: PlatformIdentity }>("/platform/session");

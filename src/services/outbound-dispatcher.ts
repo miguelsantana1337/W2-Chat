@@ -78,11 +78,13 @@ export class OutboundDispatcher {
       const delivery = command.command_type === "private_reply"
         ? await this.provider.sendPrivateReply(
             command.workspace_id,
+            command.ig_account_id,
             this.requiredCommentId(command),
             command.body,
           )
         : await this.provider.sendText(
             command.workspace_id,
+            command.ig_account_id,
             this.requiredRecipientId(command),
             command.body,
           );

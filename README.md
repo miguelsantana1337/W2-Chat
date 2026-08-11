@@ -89,6 +89,8 @@ A migração cria:
 - configurações persistidas do painel e auditoria de alterações;
 - ownership obrigatório por workspace, RLS por membership e Storage privado;
 - console W2 com autorização separada e acesso de suporte temporário/auditado.
+- conexão OAuth guiada com conta Instagram única por workspace, credencial criptografada,
+  histórico de rotação e diagnóstico de webhooks sem rota.
 
 Em **Project Settings > API**, copie a URL do projeto e a chave `service_role`. Nunca use essa chave no frontend.
 
@@ -108,12 +110,14 @@ Preencha:
 | `SUPABASE_ANON_KEY` | chave pública usada pelo backend exclusivamente nas operações do Supabase Auth |
 | `SUPABASE_SERVICE_ROLE_KEY` | chave secreta `service_role` |
 | `SETTINGS_ENCRYPTION_KEY` | chave hexadecimal de 64 caracteres usada para criptografar os segredos salvos pelo painel |
-| `META_VERIFY_TOKEN` | bootstrap opcional; também pode ser configurado no painel |
-| `META_APP_SECRET` | bootstrap opcional; também pode ser configurado no painel |
-| `META_ACCESS_TOKEN` | bootstrap opcional; também pode ser configurado no painel |
-| `META_IG_ACCOUNT_ID` | bootstrap opcional; também pode ser configurado no painel |
-| `META_API_VERSION` | versão suportada da Graph API, por exemplo `v23.0` |
-| `META_GRAPH_BASE_URL` | `https://graph.instagram.com` para Instagram Login ou `https://graph.facebook.com` para Facebook Login |
+| `META_APP_ID` | ID do aplicativo central da W2 usado no OAuth |
+| `META_APP_SECRET` | segredo do aplicativo central, somente server-side |
+| `META_VERIFY_TOKEN` | segredo central usado no challenge do webhook |
+| `META_OAUTH_REDIRECT_URI` | callback OAuth exata; se ausente, deriva de `PUBLIC_BASE_URL` |
+| `META_OAUTH_SCOPES` | permissões mínimas solicitadas pelo fluxo central |
+| `OAUTH_STATE_SIGNING_KEY` | chave hexadecimal dedicada para assinar o state; recomendada em produção |
+| `META_API_VERSION` | versão suportada da Graph API, por exemplo `v24.0` |
+| `META_ACCESS_TOKEN`, `META_IG_ACCOUNT_ID`, `META_GRAPH_BASE_URL` | ponte legada temporária; não aparecem na jornada guiada |
 | `GIVEAWAY_KEYWORD` | palavra de disparo; padrão `SORTEIO` |
 | `REQUIRED_INSTAGRAM_PROFILES` | perfis separados por vírgula |
 | `FINAL_INSTRUCTIONS` | texto que acompanha o pedido do print |
@@ -124,7 +128,7 @@ Gere os segredos locais, por exemplo, com:
 [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLower()
 ```
 
-A URL e as chaves `anon`/`service_role` do Supabase precisam continuar no `.env`, pois são necessárias para autenticação e operações confiáveis do backend. A `service_role` nunca é enviada ao navegador. Os segredos da Meta salvos no painel são criptografados com AES-256-GCM antes de serem enviados ao Supabase.
+A URL e as chaves `anon`/`service_role` do Supabase precisam continuar no `.env`, pois são necessárias para autenticação e operações confiáveis do backend. A `service_role` nunca é enviada ao navegador. Os tokens obtidos pelo OAuth são criptografados com AES-256-GCM no backend, e o painel recebe apenas metadados e um fingerprint não reversível.
 
 ## 3. Rodar localmente
 
@@ -147,6 +151,7 @@ O servidor expõe:
 - `GET /webhooks/meta` — verificação do webhook
 - `POST /webhooks/meta` — eventos da Meta
 - `GET/POST/DELETE /auth/*` — identidade, sessão, workspaces e membros
+- `GET/POST/DELETE /channels/instagram/*` — OAuth, seleção, saúde e desconexão do canal
 - `GET /internal/leads`
 - `PATCH /internal/leads/:id/status`
 - `GET/PUT /internal/settings`
@@ -163,7 +168,7 @@ O painel contém:
 - **Leads:** busca, filtros, ficha completa, visualização do print e mudança manual de status;
 - **Operações:** saúde das filas, dead letters e replay auditado;
 - **Equipe:** memberships, papéis e convites de uso único;
-- **Configuração > Integração Meta:** modo de login, versão, conta, tokens, callback e teste real de credenciais;
+- **Configuração > Integração Meta:** conexão guiada, seleção da conta profissional, saúde, reconexão e desconexão, sem campos de token ou App Secret;
 - **Configuração > Campanha:** palavra-chave e perfis obrigatórios;
 - **Configuração > Mensagens:** edição de cada pergunta, instrução e confirmação do fluxo.
 
@@ -181,20 +186,20 @@ https://SEU-DOMINIO-PUBLICO/webhooks/meta
 
 ## 4. Configurar o aplicativo na Meta
 
-Os menus podem mudar de nome conforme o tipo e a versão do aplicativo, mas a configuração necessária é esta:
+O produto usa um aplicativo Business central da W2. Os clientes nunca copiam App Secret,
+Verify Token ou access token. Os menus da Meta podem mudar, mas a configuração técnica
+central necessária é esta:
 
 1. Crie ou abra um aplicativo do tipo **Business** no Meta for Developers.
-2. Adicione o produto **Instagram** e configure **Instagram Login** ou **Facebook Login for Business**. Selecione o mesmo modo no painel W2 Flow; não misture host, token e permissões dos dois modos.
-3. Vincule/autentique a conta profissional que receberá os comentários e DMs.
-4. Garanta as permissões do modo escolhido:
-   - Instagram Login: `instagram_business_basic`, `instagram_business_manage_comments` e `instagram_business_manage_messages`;
-   - Facebook Login: `instagram_basic`, `instagram_manage_comments`, `instagram_manage_messages`, `pages_read_engagement` e as permissões de Página exigidas pelo painel para assinar webhooks.
-5. Salve as credenciais em **Configuração > Integração Meta** e use **Salvar e testar conexão**.
-6. Em **Webhooks / Instagram**, informe:
+2. Adicione **Facebook Login for Business** e o produto **Instagram**.
+3. Cadastre a callback `https://SEU-DOMINIO/channels/instagram/oauth/callback` exatamente como `META_OAUTH_REDIRECT_URI`.
+4. Solicite somente `pages_show_list`, `instagram_basic`, `pages_read_engagement`, `instagram_manage_comments` e `instagram_manage_messages`.
+5. Em **Webhooks / Instagram**, informe:
    - Callback URL: `https://SEU-DOMINIO/webhooks/meta`
    - Verify Token: exatamente o valor de `META_VERIFY_TOKEN`
-7. Assine os campos `comments` e `messages` (e `live_comments` somente se também quiser comentários de Live).
-8. Verifique se o aplicativo está inscrito na conta profissional. Conforme o modo de login, isso também pode ser feito pela Graph API:
+6. Assine os campos `comments` e `messages`.
+7. No W2 Flow, o owner/admin clica em **Conectar Instagram**, conclui o OAuth e escolhe uma das contas profissionais elegíveis. O backend guarda o token no cofre e inscreve/verifica os webhooks automaticamente.
+8. Para diagnóstico central, a inscrição equivalente é:
 
 ```bash
 curl -X POST "https://graph.instagram.com/VERSAO/IG_ACCOUNT_ID/subscribed_apps?subscribed_fields=comments,messages" \
@@ -262,9 +267,9 @@ O projeto está preparado para ser importado diretamente do GitHub como uma apli
    - `SUPABASE_SERVICE_ROLE_KEY`
    - `SETTINGS_ENCRYPTION_KEY`
    - `CRON_SECRET`
-4. As variáveis `META_*`, `PUBLIC_BASE_URL`, textos e perfis podem ser definidos depois pelo painel. Se optar pelo bootstrap via ambiente, preencha também as variáveis correspondentes.
+4. Configure também `PUBLIC_BASE_URL`, `META_APP_ID`, `META_APP_SECRET`, `META_VERIFY_TOKEN`, `META_OAUTH_REDIRECT_URI` e `OAUTH_STATE_SIGNING_KEY`. Textos e perfis continuam editáveis pelo painel.
 5. Faça o deploy e abra a URL fornecida pela Vercel.
-6. No painel W2 Flow, salve a URL de produção em **URL pública do servidor**, configure/teste a Meta e use a callback `https://SEU-PROJETO.vercel.app/webhooks/meta`.
+6. No painel W2 Flow, use **Conectar Instagram**. As callbacks centrais são `https://SEU-PROJETO.vercel.app/channels/instagram/oauth/callback` e `https://SEU-PROJETO.vercel.app/webhooks/meta`.
 
 O webhook persiste o evento antes de responder à Meta. Em seguida, a Vercel mantém a Function viva para processá-lo em segundo plano com `waitUntil()`. O endpoint abaixo permite recuperar eventos pendentes ou com falha:
 

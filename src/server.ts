@@ -19,6 +19,8 @@ import { OutboundDispatcher } from "./services/outbound-dispatcher.js";
 import { MediaCaptureWorker } from "./services/media-capture-worker.js";
 import { AuthService } from "./services/auth.service.js";
 import { PlatformRepository } from "./repositories/platform.repository.js";
+import { ChannelRepository } from "./repositories/channel.repository.js";
+import { MetaChannelService } from "./services/meta-channel.service.js";
 
 const leads = new LeadRepository(supabase);
 const events = new WebhookRepository(supabase);
@@ -28,9 +30,11 @@ const operations = new OperationsRepository(supabase);
 const identities = new IdentityRepository(supabase);
 const auth = new AuthService(identities, supabase);
 const platform = new PlatformRepository(supabase);
+const channels = new ChannelRepository(supabase);
 const settingsRepository = new SettingsRepository(supabase);
 const settings = new SettingsService(settingsRepository);
-const meta = new MetaClient(settings);
+const metaChannels = new MetaChannelService(channels, identities);
+const meta = new MetaClient(metaChannels);
 const conversations = new ConversationService(leads, settings);
 const worker = new WebhookWorker(events, conversations);
 const outbox = new OutboundDispatcher(outboxRepository, meta);
@@ -47,6 +51,7 @@ const app = createApp({
   auth,
   platform,
   settings,
+  metaChannels,
   meta,
 });
 

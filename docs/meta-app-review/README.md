@@ -3,7 +3,7 @@
 **Histórias:** `US-005`, `US-056`, `US-165`  
 **Owner de produto proposto:** Product Owner W2  
 **Owner técnico proposto:** responsável pela integração Meta  
-**Status geral:** `not_started_external`  
+**Status geral:** `implementation_ready_external_blocked`
 **Última revisão documental:** 2026-08-11
 
 Este checklist acompanha a dependência externa da plataforma. Ele não contém credenciais, IDs reais, usernames de testers nem dados de clientes. Esses valores ficam exclusivamente no Meta App Dashboard e no cofre aprovado.
@@ -12,21 +12,27 @@ Este checklist acompanha a dependência externa da plataforma. Ele não contém 
 
 | Capability | Permissão candidata | Evidência funcional | Status |
 |---|---|---|---|
-| Identificar conta profissional conectada | `instagram_business_basic` no Instagram Login, ou equivalente aprovado no modo escolhido | OAuth, seleção da conta e health check | `to_validate_in_dashboard` |
-| Receber e tratar comentários | `instagram_business_manage_comments` | comentário elegível iniciando uma única Private Reply | `to_validate_in_dashboard` |
-| Receber e responder mensagens | `instagram_business_manage_messages` | mensagem inbound, continuação permitida e handoff humano | `to_validate_in_dashboard` |
-| Inscrever webhooks necessários | depende do modo de login e dos campos disponíveis | challenge, assinatura e recebimento de fixture equivalente | `to_validate_in_dashboard` |
+| Listar Páginas elegíveis | `pages_show_list` | OAuth retorna somente contas que o usuário pode escolher | `implemented_external_validation_pending` |
+| Ler vínculo e contexto da Página | `pages_read_engagement` | descoberta da conta profissional vinculada | `implemented_external_validation_pending` |
+| Identificar conta profissional conectada | `instagram_basic` | seleção, username e health check | `implemented_external_validation_pending` |
+| Receber e tratar comentários | `instagram_manage_comments` | comentário elegível iniciando uma única Private Reply | `implemented_external_validation_pending` |
+| Receber e responder mensagens | `instagram_manage_messages` | mensagem inbound e continuação determinística | `implemented_external_validation_pending` |
+| Inscrever webhooks necessários | scopes acima; campos `comments,messages` | challenge, HMAC, POST/GET de `subscribed_apps` | `implemented_external_validation_pending` |
 
-As permissões acima são candidatas extraídas da documentação oficial da coleção Instagram API. O inventário final precisa ser confirmado no dashboard do aplicativo e ligado a endpoint, feature e evidência antes do Beta. Não solicitar `instagram_business_content_publish` na V1 sem uma história aprovada que realmente publique conteúdo.
+Este é o inventário mínimo implementado em `META_OAUTH_SCOPES`. O dashboard do
+aplicativo continua sendo a confirmação externa final antes do Beta. Não solicitar
+publicação de conteúdo, insights, anúncios ou qualquer permissão fora desta tabela.
 
-## 2. Escolha do modo de login
+## 2. Modo de login decidido
 
-- [ ] escolher exatamente um modo inicial: Instagram Login ou Facebook Login for Business;
-- [ ] registrar a decisão e os scopes efetivamente exibidos no dashboard;
-- [ ] alinhar Graph host, token, conta profissional e subscriptions ao modo escolhido;
-- [ ] não misturar token/host/permissões dos dois modos;
+- [x] modo inicial: **Facebook Login for Business**, usando aplicativo Business central da W2;
+- [x] OAuth iniciado em `www.facebook.com/{version}/dialog/oauth` com state assinado e PKCE;
+- [x] troca do code em `graph.facebook.com/{version}/oauth/access_token`;
+- [x] contas elegíveis descobertas em `/me/accounts` com `instagram_business_account`;
+- [x] subscriptions e mensagens executadas em `graph.instagram.com/{version}`;
+- [ ] confirmar os cinco scopes no dashboard e Advanced Access;
 - [ ] validar a jornada com conta profissional Business ou Creator elegível;
-- [ ] registrar limitações/capabilities por conexão.
+- [x] registrar saúde, permissões, subscriptions e expiração por conexão.
 
 ## 3. Ativos e URLs obrigatórios
 
@@ -76,13 +82,30 @@ Cada screencast deve ser curto, narrado, sem cortes que escondam o fluxo e sem m
 - [ ] exclusão/desconexão aplicável;
 - [ ] usuário de modo live sem papel de desenvolvedor no teste final de `US-165`.
 
+### Roteiro reproduzível para o reviewer
+
+1. Entrar com o tester lógico indicado nas instruções externas.
+2. Abrir **Configuração > Integração Meta** no workspace sintético.
+3. Clicar **Conectar Instagram**, autenticar na Meta e conceder somente os cinco scopes inventariados.
+4. Escolher a conta profissional sintética e aguardar o estado **Instagram conectado**.
+5. Na mídia sintética indicada, comentar a palavra-chave configurada.
+6. Confirmar uma única Private Reply; responder no Direct e concluir o fluxo determinístico.
+7. Voltar ao painel, usar **Verificar conexão**, depois demonstrar desconexão e reconexão.
+
+Registrar em cada evidência: `commit`, ambiente, usuário lógico, workspace lógico,
+data/hora, permissão demonstrada, resultado esperado e resultado observado. Nunca
+registrar token, cookie, App Secret, Verify Token ou conversa de cliente real.
+
 Para cada permissão, anexar instruções reproduzíveis, conta/tester lógico utilizado, timestamp, release/commit, resultado esperado e link de evidência no sistema externo aprovado.
 
 ## 6. Segurança e privacidade antes do envio
 
 - [ ] App Secret e tokens somente em secret store server-side;
-- [ ] callback OAuth com state, expiração e redirect allowlist;
-- [ ] webhook com challenge e `X-Hub-Signature-256` validado;
+- [x] callback OAuth com state assinado, expiração, uso único, vínculo user/workspace e destino fixo;
+- [x] callback não registra nem mantém `code`/token na URL final;
+- [x] tokens criptografados e nunca devolvidos à UI;
+- [x] webhook com challenge e `X-Hub-Signature-256` validado;
+- [x] conta externa única entre workspaces e evento desconhecido registrado sem disparar fluxo;
 - [ ] minimização e retenção documentadas;
 - [ ] fluxo de exclusão de dados testável;
 - [ ] screencasts sem tokens, cookies, IDs pessoais ou conversas reais;

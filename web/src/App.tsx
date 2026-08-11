@@ -525,7 +525,9 @@ export function App() {
             currentRole={activeMembership.role}
           />
         )}
-        {view === "settings" && <SettingsPage {...pageProps} />}
+        {view === "settings" && (
+          <SettingsPage {...pageProps} currentRole={activeMembership.role} />
+        )}
       </main>
 
       <nav className="mobile-nav" aria-label="Navegação móvel">
