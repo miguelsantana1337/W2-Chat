@@ -32,6 +32,8 @@ import { channelOAuthCallbackRouter } from "./routes/channel-oauth-callback.rout
 import type { MetaChannelService } from "./services/meta-channel.service.js";
 import type { GenericDomainService } from "./services/generic-domain.service.js";
 import { genericDomainRouter } from "./routes/generic-domain.routes.js";
+import type { FlowEngineService } from "./services/flow-engine.service.js";
+import { flowRuntimeRouter } from "./routes/flow-runtime.routes.js";
 
 export interface AppDependencies {
   leads: LeadRepository;
@@ -40,6 +42,7 @@ export interface AppDependencies {
   settings: SettingsService;
   metaChannels: MetaChannelService;
   domain: GenericDomainService;
+  flowEngine: FlowEngineService;
   meta: MetaClient;
   outbox: OutboundDispatcher;
   mediaWorker: MediaCaptureWorker;
@@ -114,6 +117,13 @@ export function createApp(dependencies: AppDependencies) {
     requireUserSession(dependencies.auth),
     requireWorkspaceContext(dependencies.identities),
     channelRouter(dependencies.metaChannels),
+  );
+  app.use(
+    "/domain/executions",
+    requireSameOrigin,
+    requireUserSession(dependencies.auth),
+    requireWorkspaceContext(dependencies.identities),
+    flowRuntimeRouter(dependencies.flowEngine),
   );
   app.use(
     "/domain",

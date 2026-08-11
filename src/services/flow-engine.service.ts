@@ -1,0 +1,35 @@
+import { FlowRuntime, type StartExecutionInput } from "../flow/runtime.js";
+import { AppError } from "../lib/app-error.js";
+import type { FlowRuntimeRepository } from "../repositories/flow-runtime.repository.js";
+
+export class FlowEngineService {
+  readonly runtime: FlowRuntime;
+
+  constructor(private readonly repository: FlowRuntimeRepository) {
+    this.runtime = new FlowRuntime(repository);
+  }
+
+  start(input: StartExecutionInput) {
+    return this.runtime.start(input);
+  }
+
+  resume(executionId: string, operationKey?: string) {
+    return this.runtime.run(executionId, operationKey);
+  }
+
+  async acceptTestInput(executionId: string, sourceEventId: string, value: unknown) {
+    const bundle = await this.repository.load(executionId);
+    if (!bundle.execution.is_test) {
+      throw new AppError("Input manual é permitido somente em execução de teste.", 403, "FLOW_TEST_INPUT_ONLY");
+    }
+    return this.runtime.acceptInput({ executionId, sourceEventId, value });
+  }
+
+  async listEvents(workspaceId: string, executionId: string) {
+    const bundle = await this.repository.load(executionId);
+    if (bundle.execution.workspace_id !== workspaceId) {
+      throw new AppError("Execução não encontrada", 404, "FLOW_EXECUTION_NOT_FOUND");
+    }
+    return this.repository.listEvents(workspaceId, executionId);
+  }
+}

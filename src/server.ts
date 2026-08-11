@@ -23,6 +23,8 @@ import { ChannelRepository } from "./repositories/channel.repository.js";
 import { MetaChannelService } from "./services/meta-channel.service.js";
 import { GenericDomainRepository } from "./repositories/generic-domain.repository.js";
 import { GenericDomainService } from "./services/generic-domain.service.js";
+import { FlowRuntimeRepository } from "./repositories/flow-runtime.repository.js";
+import { FlowEngineService } from "./services/flow-engine.service.js";
 
 const leads = new LeadRepository(supabase);
 const events = new WebhookRepository(supabase);
@@ -35,6 +37,8 @@ const platform = new PlatformRepository(supabase);
 const channels = new ChannelRepository(supabase);
 const genericDomainRepository = new GenericDomainRepository(supabase);
 const domain = new GenericDomainService(genericDomainRepository);
+const flowRuntimeRepository = new FlowRuntimeRepository(supabase);
+const flowEngine = new FlowEngineService(flowRuntimeRepository);
 const settingsRepository = new SettingsRepository(supabase);
 const settings = new SettingsService(settingsRepository);
 const metaChannels = new MetaChannelService(channels, identities);
@@ -57,6 +61,7 @@ const app = createApp({
   settings,
   metaChannels,
   domain,
+  flowEngine,
   meta,
 });
 

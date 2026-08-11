@@ -119,6 +119,14 @@ export class GenericDomainRepository {
     return data as CustomFieldDefinition;
   }
 
+  async listFieldDefinitions(workspaceId: string) {
+    const { data, error } = await this.db.from("custom_field_definitions")
+      .select("id,key,label,type,is_sensitive,is_archived")
+      .eq("workspace_id", workspaceId).order("key");
+    if (error) throw new AppError("Falha ao listar campos", 500, "FIELD_QUERY_ERROR", error);
+    return data ?? [];
+  }
+
   async createFieldDefinition(input: {
     workspaceId: string;
     key: string;

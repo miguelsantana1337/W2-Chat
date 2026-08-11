@@ -98,6 +98,8 @@ Para uma base com dados legados, valide a migration `010` pelo
 [runbook do domínio genérico](./docs/operations/generic-domain-backfill.md). O
 [contrato arquitetural](./docs/architecture/generic-domain.md) explica identidade,
 versionamento, reentrada e convivência temporária com o sorteio antigo.
+O [motor determinístico](./docs/architecture/flow-engine.md) documenta validação,
+execuções fixadas à versão, ledger e transações com outbox.
 
 Em **Project Settings > API**, copie a URL do projeto e a chave `service_role`. Nunca use essa chave no frontend.
 
@@ -161,6 +163,8 @@ O servidor expõe:
 - `GET/POST/DELETE /channels/instagram/*` — OAuth, seleção, saúde e desconexão do canal
 - `GET/POST/PUT/PATCH/DELETE /domain/*` — contatos, campos, tags, fluxos,
   campanhas, enrollments e política de comunicação
+- `POST/GET /domain/executions/*` — harness controlado, retomada e ledger de
+  execuções do motor
 - `GET /internal/leads`
 - `PATCH /internal/leads/:id/status`
 - `GET/PUT /internal/settings`

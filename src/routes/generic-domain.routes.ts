@@ -208,6 +208,16 @@ export function genericDomainRouter(domain: GenericDomainService) {
     } catch (error) { next(error); }
   });
 
+  router.post("/flows/:id/validate", requireWorkspacePermission("domain.define"), async (req, res, next) => {
+    try {
+      const context = getAuthContext(res);
+      res.json({ data: await domain.validateFlow(
+        context.membership.workspace.id,
+        uuidSchema.parse(req.params.id),
+      ) });
+    } catch (error) { next(error); }
+  });
+
   router.post("/campaigns", requireWorkspacePermission("campaigns.manage"), async (req, res, next) => {
     try {
       const input = campaignSchema.parse(req.body);

@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(21);
+select plan(27);
 
 select has_column('public', 'leads', 'workspace_id', 'leads: ownership column exists');
 select col_not_null('public', 'leads', 'workspace_id', 'leads: ownership is mandatory');
@@ -77,6 +77,76 @@ select throws_ok(
   '42501',
   'IMMUTABLE_DOMAIN_ROW',
   'flow_versions/update: published snapshots are immutable'
+);
+
+insert into flows (
+  id, workspace_id, name, status, draft_graph
+) values (
+  'a5000000-0000-4000-8000-000000000001',
+  'a0000000-0000-4000-8000-000000000001',
+  'Fluxo pgTAP', 'draft',
+  '{"schemaVersion":1,"entryNodeId":"start","nodes":[{"id":"start","type":"start","name":"Inicio","position":{"x":0,"y":0},"config":{}},{"id":"end","type":"end","name":"Fim","position":{"x":200,"y":0},"config":{"reason":"done"}}],"edges":[{"id":"edge","source":"start","sourcePort":"next","target":"end"}],"settings":{"maxInternalTransitionsPerRun":50,"onUnhandledMessage":"keep_waiting"}}'
+);
+insert into flow_versions (
+  id, workspace_id, flow_id, version_number, schema_version, graph, content_hash
+)
+select 'a6000000-0000-4000-8000-000000000001', workspace_id, id, 1, 1,
+  draft_graph, repeat('a', 64)
+from flows where id = 'a5000000-0000-4000-8000-000000000001';
+
+select lives_ok(
+  $$select start_flow_execution(
+    'a0000000-0000-4000-8000-000000000001',
+    'a6000000-0000-4000-8000-000000000001',
+    'a1000000-0000-4000-8000-000000000001',
+    'a4000000-0000-4000-8000-000000000001',
+    'pgtap:start'
+  )$$,
+  'flow/start: creates an execution fixed to a version'
+);
+select lives_ok(
+  $$select start_flow_execution(
+    'a0000000-0000-4000-8000-000000000001',
+    'a6000000-0000-4000-8000-000000000001',
+    'a1000000-0000-4000-8000-000000000001',
+    'a4000000-0000-4000-8000-000000000001',
+    'pgtap:start'
+  )$$,
+  'flow/start: retry is idempotent'
+);
+select is(
+  (select count(*)::integer from flow_executions where start_idempotency_key = 'pgtap:start'),
+  1,
+  'flow/start: idempotency creates one row'
+);
+select lives_ok(
+  $$select apply_flow_execution_transition(
+    p_workspace_id => 'a0000000-0000-4000-8000-000000000001',
+    p_execution_id => (select id from flow_executions where start_idempotency_key = 'pgtap:start'),
+    p_expected_lock_version => 1,
+    p_idempotency_key => 'pgtap:transition:start',
+    p_event_type => 'node_completed', p_node_id => 'start',
+    p_next_node_id => 'end', p_next_status => 'running', p_state => '{}'
+  )$$,
+  'flow/transition: first application succeeds'
+);
+select lives_ok(
+  $$select apply_flow_execution_transition(
+    p_workspace_id => 'a0000000-0000-4000-8000-000000000001',
+    p_execution_id => (select id from flow_executions where start_idempotency_key = 'pgtap:start'),
+    p_expected_lock_version => 1,
+    p_idempotency_key => 'pgtap:transition:start',
+    p_event_type => 'node_completed', p_node_id => 'start',
+    p_next_node_id => 'end', p_next_status => 'running', p_state => '{}'
+  )$$,
+  'flow/transition: retry does not conflict or duplicate'
+);
+select is(
+  (select count(*)::integer from execution_events event
+    join flow_executions execution on execution.id = event.execution_id
+    where execution.start_idempotency_key = 'pgtap:start'),
+  2,
+  'flow/ledger: start and transition exist exactly once'
 );
 
 insert into storage.objects (bucket_id, name)

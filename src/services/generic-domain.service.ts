@@ -1,6 +1,7 @@
 import { AppError } from "../lib/app-error.js";
 import type { GenericDomainRepository } from "../repositories/generic-domain.repository.js";
 import type { CommunicationStatus, CustomFieldType } from "../types/generic-domain.js";
+import { validateFlowGraph } from "../flow/graph-schema.js";
 
 export function validateDomainFieldValue(
   type: CustomFieldType,
@@ -148,7 +149,26 @@ export class GenericDomainService {
     return this.repository.updateFlow(input);
   }
 
-  publishFlow(input: Parameters<GenericDomainRepository["publishFlow"]>[0]) {
+  async validateFlow(workspaceId: string, flowId: string) {
+    const [flow, fields] = await Promise.all([
+      this.repository.getFlow(workspaceId, flowId),
+      this.repository.listFieldDefinitions(workspaceId),
+    ]);
+    return validateFlowGraph(flow.draft_graph, fields.filter((field) => !field.is_archived).map((field) => ({
+      path: `contact.${field.key}`,
+      type: field.type,
+      sensitive: field.is_sensitive,
+    })));
+  }
+
+  async publishFlow(input: Parameters<GenericDomainRepository["publishFlow"]>[0]) {
+    const validation = await this.validateFlow(input.workspaceId, input.flowId);
+    if (!validation.valid) {
+      throw new AppError("O fluxo possui erros que impedem a publicação.", 422, "FLOW_VALIDATION_FAILED", {
+        errors: validation.errors,
+        warnings: validation.warnings,
+      });
+    }
     return this.repository.publishFlow(input);
   }
 
