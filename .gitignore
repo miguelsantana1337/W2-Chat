@@ -7,3 +7,5 @@ coverage/
 /public/
 *.log
 .DS_Store
+.vercel/
+supabase/.temp/
