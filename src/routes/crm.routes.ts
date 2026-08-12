@@ -6,10 +6,13 @@ import type { CrmService } from "../services/crm.service.js";
 import { getAuthContext, requireWorkspacePermission } from "../middleware/user-auth.js";
 
 const uuid = z.uuid();
-const filtersSchema = z.object({
+const sharedFilterFields = {
   search: z.string().trim().max(120).optional(), status: z.enum(["active", "opted_out", "blocked", "anonymized"]).optional(),
   tagId: z.uuid().optional(), campaignId: z.uuid().optional(), fieldKey: z.string().regex(/^[a-z][a-z0-9_]{1,63}$/).optional(),
   fieldValue: z.unknown().optional(), from: z.iso.datetime({ offset: true }).optional(), to: z.iso.datetime({ offset: true }).optional(),
+};
+const filtersSchema = z.object({
+  ...sharedFilterFields,
   cursorAt: z.iso.datetime({ offset: true }).optional(), cursorId: z.uuid().optional(), limit: z.coerce.number().int().min(1).max(100).default(25),
 }).refine((value) => (value.cursorAt && value.cursorId) || (!value.cursorAt && !value.cursorId), { message: "Cursor incompleto" });
 const timelineSchema = z.object({
@@ -22,7 +25,7 @@ const importSchema = z.object({
   csv: z.string().min(1), mapping: importMapping, dedupeRule: z.enum(["email", "phone", "external_id"]),
 });
 const importConfirmSchema = importSchema.extend({ idempotencyKey: z.string().trim().min(8).max(200) });
-const exportSchema = z.object({ idempotencyKey: z.string().trim().min(8).max(200), filters: filtersSchema.omit({ cursorAt: true, cursorId: true, limit: true }) });
+const exportSchema = z.object({ idempotencyKey: z.string().trim().min(8).max(200), filters: z.object(sharedFilterFields) });
 
 export function crmRouter(crm: CrmService) {
   const router = Router();

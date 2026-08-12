@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { encodeCsv, parseContactCsv, sanitizeCsvCell } from "../src/crm/csv.js";
+import { crmRouter } from "../src/routes/crm.routes.js";
 
 const migration = readFileSync(resolve(process.cwd(), "supabase/migrations/014_crm_contacts_segments_jobs.sql"), "utf8");
 const routes = readFileSync(resolve(process.cwd(), "src/routes/crm.routes.ts"), "utf8");
@@ -12,6 +13,10 @@ const worker = readFileSync(resolve(process.cwd(), "src/services/contact-data-jo
 const page = readFileSync(resolve(process.cwd(), "web/src/components/ContactsPage.tsx"), "utf8");
 
 describe("CRM e dados do contato", () => {
+  it("carrega o router sem compor schemas incompatíveis em runtime", () => {
+    expect(crmRouter).toBeTypeOf("function");
+  });
+
   it("faz parsing de CSV UTF-8, quoted e classifica linhas inválidas/duplicadas", () => {
     const parsed = parseContactCsv({
       csv: 'nome,email,telefone\r\n"Maria, Silva",maria@example.com,+5511999999999\r\nOutra,maria@example.com,123',
