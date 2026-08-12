@@ -57,7 +57,7 @@ describe("domínio genérico SQL", () => {
   it("publica snapshot/hash e torna a versão imutável", () => {
     expect(migration).toContain("draft_revision bigint not null default 1");
     expect(migration).toContain("FLOW_REVISION_CONFLICT");
-    expect(migration).toContain("encode(digest(v_flow.draft_graph::text, 'sha256'), 'hex')");
+    expect(migration).toContain("encode(extensions.digest(v_flow.draft_graph::text, 'sha256'), 'hex')");
     expect(migration).toContain("flow_versions_immutable");
     expect(migration).toContain("IMMUTABLE_DOMAIN_ROW");
   });

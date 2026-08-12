@@ -266,7 +266,7 @@ create table ga_rollout_cohorts (
   disabled_at timestamptz,
   health_snapshot jsonb not null default '{}'::jsonb check (jsonb_typeof(health_snapshot)='object'),
   unique(release_id,workspace_id),
-  check (status<>'enabled' or (enabled_at is not null and jsonb_object_length(health_snapshot)>0))
+  check (status<>'enabled' or (enabled_at is not null and health_snapshot<>'{}'::jsonb))
 );
 
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
@@ -438,7 +438,7 @@ begin
     else raise exception 'RETENTION_EXTERNAL_EXECUTOR_REQUIRED' using errcode='55000';
   end case;
   if v_job.category<>'exports' then get diagnostics v_affected=row_count; end if;
-  v_checksum:=encode(digest(concat(v_job.id,':',v_job.category,':',v_job.eligible_count,':',v_affected,':',p_storage_deleted_count),'sha256'),'hex');
+  v_checksum:=encode(extensions.digest(concat(v_job.id,':',v_job.category,':',v_job.eligible_count,':',v_affected,':',p_storage_deleted_count),'sha256'),'hex');
   insert into retention_evidence(workspace_id,retention_job_id,category,selected_count,database_affected_count,storage_deleted_count,
     derived_affected_count,temporary_links_invalidated,result,evidence_checksum)
   values(v_job.workspace_id,v_job.id,v_job.category,v_job.eligible_count,v_affected,p_storage_deleted_count,0,
@@ -514,17 +514,17 @@ begin
     (select id from conversations where workspace_id=v_request.workspace_id and contact_id=v_request.contact_id);
   update conversation_notes set body='[redacted]',governance_redacted_at=now() where workspace_id=v_request.workspace_id and governance_redacted_at is null and conversation_id in
     (select id from conversations where workspace_id=v_request.workspace_id and contact_id=v_request.contact_id);
-  update outbound_commands set body='[redacted]',recipient_id=case when recipient_id is null then null else 'anon:'||left(encode(digest(id::text,'sha256'),'hex'),48) end,
-    provider_recipient_id=case when provider_recipient_id is null then null else 'anon:'||left(encode(digest(('provider-recipient:'||id)::text,'sha256'),'hex'),48) end
+  update outbound_commands set body='[redacted]',recipient_id=case when recipient_id is null then null else 'anon:'||left(encode(extensions.digest(id::text,'sha256'),'hex'),48) end,
+    provider_recipient_id=case when provider_recipient_id is null then null else 'anon:'||left(encode(extensions.digest(('provider-recipient:'||id)::text,'sha256'),'hex'),48) end
     where workspace_id=v_request.workspace_id and contact_id=v_request.contact_id;
   delete from contact_field_values where workspace_id=v_request.workspace_id and contact_id=v_request.contact_id;
   delete from contact_tags where workspace_id=v_request.workspace_id and contact_id=v_request.contact_id;
-  update contact_identities set external_contact_id='anon:'||left(encode(digest(id::text,'sha256'),'hex'),48),username=null,profile_snapshot='{}'::jsonb
+  update contact_identities set external_contact_id='anon:'||left(encode(extensions.digest(id::text,'sha256'),'hex'),48),username=null,profile_snapshot='{}'::jsonb
     where workspace_id=v_request.workspace_id and contact_id=v_request.contact_id;
-  update instagram_users legacy set instagram_scoped_user_id='anon:'||left(encode(digest(legacy.id::text,'sha256'),'hex'),48),username=null
+  update instagram_users legacy set instagram_scoped_user_id='anon:'||left(encode(extensions.digest(legacy.id::text,'sha256'),'hex'),48),username=null
     from legacy_contact_migration_map map where map.workspace_id=v_request.workspace_id and map.contact_id=v_request.contact_id and legacy.id=map.legacy_instagram_user_id;
   delete from lead_answers answer using legacy_lead_domain_map map where map.workspace_id=v_request.workspace_id and map.contact_id=v_request.contact_id and answer.lead_id=map.legacy_lead_id;
-  update inbound_messages inbound set message_text=null,response_text=null,sender_igsid='anon:'||left(encode(digest(inbound.id::text,'sha256'),'hex'),48)
+  update inbound_messages inbound set message_text=null,response_text=null,sender_igsid='anon:'||left(encode(extensions.digest(inbound.id::text,'sha256'),'hex'),48)
     from legacy_lead_domain_map map where map.workspace_id=v_request.workspace_id and map.contact_id=v_request.contact_id and inbound.lead_id=map.legacy_lead_id;
   update lead_media media set storage_path=null,source_url=null,media_url=null,mime_type=null,size_bytes=null,capture_error='SUBJECT_REQUEST'
     from legacy_lead_domain_map map where map.workspace_id=v_request.workspace_id and map.contact_id=v_request.contact_id and media.lead_id=map.legacy_lead_id;
@@ -606,7 +606,7 @@ begin
   if not v_job.external_required or v_job.status<>'blocked' or v_job.last_error<>'EXTERNAL_EXECUTOR_REQUIRED' or length(trim(p_external_reference))<10 then raise exception 'EXTERNAL_RETENTION_EVIDENCE_REQUIRED' using errcode='55000'; end if;
   if exists(select 1 from legal_holds where workspace_id=v_job.workspace_id and status='active'
     and (expires_at is null or expires_at>now()) and category in ('all',v_job.category)) then raise exception 'LEGAL_HOLD_ACTIVE' using errcode='55000'; end if;
-  v_checksum:=encode(digest(concat(v_job.id,':external:',p_external_reference),'sha256'),'hex');
+  v_checksum:=encode(extensions.digest(concat(v_job.id,':external:',p_external_reference),'sha256'),'hex');
   insert into retention_evidence(workspace_id,retention_job_id,category,selected_count,database_affected_count,storage_deleted_count,
     derived_affected_count,temporary_links_invalidated,result,evidence_checksum,external_reference)
   values(v_job.workspace_id,v_job.id,v_job.category,v_job.eligible_count,0,0,0,false,'completed',v_checksum,p_external_reference)
@@ -629,40 +629,40 @@ begin
     update oauth_authorization_sessions set encrypted_code_verifier='[redacted]',encrypted_candidates=null,status=case when status in ('pending','exchanging','accounts_ready') then 'cancelled' else status end
       where workspace_id=v_request.workspace_id;
     update integration_credentials set encrypted_headers='[redacted]' where workspace_id=v_request.workspace_id;
-    update channel_accounts set external_account_id='anon:'||left(encode(digest(id::text,'sha256'),'hex'),48),page_id=null,username=null,display_name=null,
+    update channel_accounts set external_account_id='anon:'||left(encode(extensions.digest(id::text,'sha256'),'hex'),48),page_id=null,username=null,display_name=null,
       permissions='{}',subscription_state='{}'::jsonb,token_expires_at=null where workspace_id=v_request.workspace_id;
-    update inbound_messages set message_text=null,response_text=null,sender_igsid='anon:'||left(encode(digest(id::text,'sha256'),'hex'),48),
-      provider_message_id='anon:'||left(encode(digest(('inbound:'||id)::text,'sha256'),'hex'),48) where workspace_id=v_request.workspace_id;
-    update comment_triggers set username=null,comment_id='anon:'||left(encode(digest(id::text,'sha256'),'hex'),48) where workspace_id=v_request.workspace_id;
-    update outbound_commands set body='[redacted]',recipient_id=case when recipient_id is null then null else 'anon:'||left(encode(digest(id::text,'sha256'),'hex'),48) end,
-      provider_recipient_id=case when provider_recipient_id is null then null else 'anon:'||left(encode(digest(('provider-recipient:'||id)::text,'sha256'),'hex'),48) end,
-      provider_message_id=case when provider_message_id is null then null else 'anon:'||left(encode(digest(('provider-message:'||id)::text,'sha256'),'hex'),48) end,
-      comment_id=case when comment_id is null then null else 'anon:'||left(encode(digest(('comment:'||id)::text,'sha256'),'hex'),48) end
+    update inbound_messages set message_text=null,response_text=null,sender_igsid='anon:'||left(encode(extensions.digest(id::text,'sha256'),'hex'),48),
+      provider_message_id='anon:'||left(encode(extensions.digest(('inbound:'||id)::text,'sha256'),'hex'),48) where workspace_id=v_request.workspace_id;
+    update comment_triggers set username=null,comment_id='anon:'||left(encode(extensions.digest(id::text,'sha256'),'hex'),48) where workspace_id=v_request.workspace_id;
+    update outbound_commands set body='[redacted]',recipient_id=case when recipient_id is null then null else 'anon:'||left(encode(extensions.digest(id::text,'sha256'),'hex'),48) end,
+      provider_recipient_id=case when provider_recipient_id is null then null else 'anon:'||left(encode(extensions.digest(('provider-recipient:'||id)::text,'sha256'),'hex'),48) end,
+      provider_message_id=case when provider_message_id is null then null else 'anon:'||left(encode(extensions.digest(('provider-message:'||id)::text,'sha256'),'hex'),48) end,
+      comment_id=case when comment_id is null then null else 'anon:'||left(encode(extensions.digest(('comment:'||id)::text,'sha256'),'hex'),48) end
       where workspace_id=v_request.workspace_id;
-    update messages set provider_message_id=case when provider_message_id is null then null else 'anon:'||left(encode(digest(('message:'||id)::text,'sha256'),'hex'),48) end,
-      logical_message_key=case when logical_message_key is null then null else 'anon:'||left(encode(digest(('logical:'||id)::text,'sha256'),'hex'),48) end
+    update messages set provider_message_id=case when provider_message_id is null then null else 'anon:'||left(encode(extensions.digest(('message:'||id)::text,'sha256'),'hex'),48) end,
+      logical_message_key=case when logical_message_key is null then null else 'anon:'||left(encode(extensions.digest(('logical:'||id)::text,'sha256'),'hex'),48) end
       where workspace_id=v_request.workspace_id;
-    update webhook_events set provider_event_id='anon:'||left(encode(digest(id::text,'sha256'),'hex'),48),conversation_key='anon:'||left(encode(digest(('conversation:'||id)::text,'sha256'),'hex'),48)
+    update webhook_events set provider_event_id='anon:'||left(encode(extensions.digest(id::text,'sha256'),'hex'),48),conversation_key='anon:'||left(encode(extensions.digest(('conversation:'||id)::text,'sha256'),'hex'),48)
       where workspace_id=v_request.workspace_id;
-    update lead_media set provider_message_id='anon:'||left(encode(digest(id::text,'sha256'),'hex'),48),source_url=null,media_url=null,storage_path=null,mime_type=null,size_bytes=null
+    update lead_media set provider_message_id='anon:'||left(encode(extensions.digest(id::text,'sha256'),'hex'),48),source_url=null,media_url=null,storage_path=null,mime_type=null,size_bytes=null
       where workspace_id=v_request.workspace_id;
     update flow_executions set state='{}'::jsonb where workspace_id=v_request.workspace_id;
     delete from contact_field_values where workspace_id=v_request.workspace_id;
     delete from contact_tags where workspace_id=v_request.workspace_id;
-    update contact_identities set external_contact_id='anon:'||left(encode(digest(id::text,'sha256'),'hex'),48),username=null,profile_snapshot='{}'::jsonb where workspace_id=v_request.workspace_id;
-    update instagram_users set instagram_scoped_user_id='anon:'||left(encode(digest(id::text,'sha256'),'hex'),48),username=null where workspace_id=v_request.workspace_id;
+    update contact_identities set external_contact_id='anon:'||left(encode(extensions.digest(id::text,'sha256'),'hex'),48),username=null,profile_snapshot='{}'::jsonb where workspace_id=v_request.workspace_id;
+    update instagram_users set instagram_scoped_user_id='anon:'||left(encode(extensions.digest(id::text,'sha256'),'hex'),48),username=null where workspace_id=v_request.workspace_id;
     delete from lead_answers answer using leads lead where lead.workspace_id=v_request.workspace_id and answer.lead_id=lead.id;
     update leads set full_name=null,whatsapp=null,city=null,neighborhood=null,gift_recipient=null where workspace_id=v_request.workspace_id;
     update contacts set display_name=null,email_normalized=null,phone_e164=null,status='anonymized' where workspace_id=v_request.workspace_id;
-    update billing_checkout_sessions set status='expired',external_session_id=case when external_session_id is null then null else 'anon:'||left(encode(digest(id::text,'sha256'),'hex'),48) end,
+    update billing_checkout_sessions set status='expired',external_session_id=case when external_session_id is null then null else 'anon:'||left(encode(extensions.digest(id::text,'sha256'),'hex'),48) end,
       checkout_url=null,return_url='[redacted]',expires_at=now() where workspace_id=v_request.workspace_id;
-    update billing_customers set external_customer_id='anon:'||left(encode(digest(id::text,'sha256'),'hex'),48) where workspace_id=v_request.workspace_id;
-    update billing_subscriptions set external_subscription_id='anon:'||left(encode(digest(id::text,'sha256'),'hex'),48),status='cancelled',cancel_at_period_end=false where workspace_id=v_request.workspace_id;
-    update billing_webhook_events set external_customer_id=case when external_customer_id is null then null else 'anon:'||left(encode(digest(('customer:'||id)::text,'sha256'),'hex'),48) end,
-      external_subscription_id=case when external_subscription_id is null then null else 'anon:'||left(encode(digest(('subscription:'||id)::text,'sha256'),'hex'),48) end,payload_summary='{}'::jsonb
+    update billing_customers set external_customer_id='anon:'||left(encode(extensions.digest(id::text,'sha256'),'hex'),48) where workspace_id=v_request.workspace_id;
+    update billing_subscriptions set external_subscription_id='anon:'||left(encode(extensions.digest(id::text,'sha256'),'hex'),48),status='cancelled',cancel_at_period_end=false where workspace_id=v_request.workspace_id;
+    update billing_webhook_events set external_customer_id=case when external_customer_id is null then null else 'anon:'||left(encode(extensions.digest(('customer:'||id)::text,'sha256'),'hex'),48) end,
+      external_subscription_id=case when external_subscription_id is null then null else 'anon:'||left(encode(extensions.digest(('subscription:'||id)::text,'sha256'),'hex'),48) end,payload_summary='{}'::jsonb
       where workspace_id=v_request.workspace_id;
     update transactional_notification_outbox set encrypted_recipient='[redacted]',variables='{}'::jsonb,trusted_action_origin=null,
-      provider_message_id=case when provider_message_id is null then null else 'anon:'||left(encode(digest(id::text,'sha256'),'hex'),48) end
+      provider_message_id=case when provider_message_id is null then null else 'anon:'||left(encode(extensions.digest(id::text,'sha256'),'hex'),48) end
       where workspace_id=v_request.workspace_id;
     update lead_status_history history set note=null,changed_by='governance' from leads lead where lead.workspace_id=v_request.workspace_id and history.lead_id=lead.id;
     insert into audit_logs(workspace_id,actor_user_id,action,resource_kind,resource_id,metadata)

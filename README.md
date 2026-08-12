@@ -342,7 +342,7 @@ Para projetos Vercel Pro, você pode adicionar ao `vercel.json` um cron por minu
   "crons": [
     {
       "path": "/api/cron/process-webhooks",
-      "schedule": "* * * * *"
+      "schedule": "0 3 * * *"
     }
   ]
 }

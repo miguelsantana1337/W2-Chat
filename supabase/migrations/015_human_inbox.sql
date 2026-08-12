@@ -268,7 +268,7 @@ returns trigger language plpgsql security definer set search_path = public as $$
 declare v_contact_id uuid; v_channel_id uuid; v_conversation conversations;
 begin
   select map.contact_id into v_contact_id from legacy_lead_domain_map map
-    where map.workspace_id = new.workspace_id and map.lead_id = new.lead_id;
+    where map.workspace_id = new.workspace_id and map.legacy_lead_id = new.lead_id;
   select id into v_channel_id from channel_accounts where workspace_id = new.workspace_id
     order by case when connection_status = 'active' then 0 else 1 end, created_at desc limit 1;
   if v_contact_id is null or v_channel_id is null then return new; end if;
@@ -326,7 +326,7 @@ select distinct on (message.workspace_id, account.id, map.contact_id)
   message.workspace_id, account.id, map.contact_id, message.received_at, message.received_at,
   message.received_at + interval '24 hours'
 from inbound_messages message
-join legacy_lead_domain_map map on map.workspace_id = message.workspace_id and map.lead_id = message.lead_id
+join legacy_lead_domain_map map on map.workspace_id = message.workspace_id and map.legacy_lead_id = message.lead_id
 join lateral (select id from channel_accounts where workspace_id = message.workspace_id order by
   case when connection_status = 'active' then 0 else 1 end, created_at desc limit 1) account on true
 where not exists (select 1 from conversations existing where existing.workspace_id = message.workspace_id
@@ -337,7 +337,7 @@ insert into messages (workspace_id, conversation_id, direction, sender_type, pro
 select inbound.workspace_id, conversation.id, 'inbound', 'contact', inbound.provider_message_id,
   jsonb_build_object('type',inbound.message_type,'text',inbound.message_text), 'received', inbound.received_at, inbound.received_at
 from inbound_messages inbound
-join legacy_lead_domain_map map on map.workspace_id = inbound.workspace_id and map.lead_id = inbound.lead_id
+join legacy_lead_domain_map map on map.workspace_id = inbound.workspace_id and map.legacy_lead_id = inbound.lead_id
 join conversations conversation on conversation.workspace_id = inbound.workspace_id and conversation.contact_id = map.contact_id and conversation.status <> 'closed'
 on conflict (workspace_id, provider_message_id) where provider_message_id is not null do nothing;
 

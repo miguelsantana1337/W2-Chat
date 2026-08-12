@@ -637,7 +637,7 @@ begin
     p_workspace_id, p_contact_id, p_provider, p_purpose, v_current.status,
     p_status, left(p_source, 80), p_reason,
     case when p_evidence_ref is null then null
-      else encode(digest(p_evidence_ref, 'sha256'), 'hex') end,
+      else encode(extensions.digest(p_evidence_ref, 'sha256'), 'hex') end,
     p_actor_user_id
   );
   return v_result;
@@ -759,7 +759,7 @@ begin
   end if;
   select coalesce(max(version_number), 0) + 1 into v_number
   from flow_versions where flow_id = p_flow_id;
-  v_hash := encode(digest(v_flow.draft_graph::text, 'sha256'), 'hex');
+  v_hash := encode(extensions.digest(v_flow.draft_graph::text, 'sha256'), 'hex');
   insert into flow_versions (
     workspace_id, flow_id, version_number, schema_version, graph,
     content_hash, published_by
@@ -948,7 +948,7 @@ begin
     workspace_id, flow_id, version_number, schema_version, graph, content_hash
   )
   select flow.workspace_id, flow.id, 1, 1, flow.draft_graph,
-    encode(digest(flow.draft_graph::text, 'sha256'), 'hex')
+    encode(extensions.digest(flow.draft_graph::text, 'sha256'), 'hex')
   from flows flow
   where flow.workspace_id = p_workspace_id and flow.system_key = 'legacy_giveaway'
   on conflict (flow_id, version_number) do nothing;
@@ -1147,8 +1147,9 @@ begin
     workspace_id, provider, external_account_id, display_name, connection_status,
     health_error_code
   )
-  select distinct user_row.workspace_id, 'instagram', user_row.ig_account_id,
-    'Instagram legado ' || user_row.ig_account_id, 'disconnected', 'legacy_backfill'
+  select distinct user_row.workspace_id, 'instagram'::channel_provider, user_row.ig_account_id,
+    'Instagram legado ' || user_row.ig_account_id,
+    'disconnected'::channel_connection_status, 'legacy_backfill'
   from instagram_users user_row
   where not exists (
     select 1 from channel_accounts account
@@ -1231,7 +1232,7 @@ begin
     workspace_id, flow_id, version_number, schema_version, graph, content_hash
   )
   select flow.workspace_id, flow.id, 1, 1, flow.draft_graph,
-    encode(digest(flow.draft_graph::text, 'sha256'), 'hex')
+    encode(extensions.digest(flow.draft_graph::text, 'sha256'), 'hex')
   from flows flow where flow.system_key = 'legacy_giveaway'
   on conflict (flow_id, version_number) do nothing;
 

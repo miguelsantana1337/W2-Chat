@@ -505,7 +505,7 @@ insert into flow_versions (
 )
 select flow.workspace_id, flow.id,
   (select coalesce(max(version_number),0) + 1 from flow_versions where flow_id = flow.id),
-  1, flow.draft_graph, encode(digest(flow.draft_graph::text, 'sha256'), 'hex')
+  1, flow.draft_graph, encode(extensions.digest(flow.draft_graph::text, 'sha256'), 'hex')
 from flows flow where flow.system_key = 'legacy_giveaway'
 on conflict (flow_id, content_hash) do nothing;
 

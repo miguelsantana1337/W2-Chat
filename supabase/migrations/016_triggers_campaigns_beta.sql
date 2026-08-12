@@ -154,7 +154,7 @@ begin
     raise exception 'TRIGGER_FLOW_VERSION_INVALID' using errcode = '22023';
   end if;
   select coalesce(max(version_number),0)+1 into v_number from trigger_versions where trigger_id = p_trigger_id;
-  v_hash := encode(digest(jsonb_build_object('type',v_trigger.type,'config',v_trigger.config,'priority',v_trigger.priority,
+  v_hash := encode(extensions.digest(jsonb_build_object('type',v_trigger.type,'config',v_trigger.config,'priority',v_trigger.priority,
     'flowVersionId',v_trigger.published_flow_version_id)::text,'sha256'),'hex');
   insert into trigger_versions (workspace_id,trigger_id,version_number,type,config,priority,flow_version_id,content_hash,published_by)
   values (p_workspace_id,p_trigger_id,v_number,v_trigger.type,v_trigger.config,v_trigger.priority,v_trigger.published_flow_version_id,v_hash,p_actor_user_id)
@@ -191,7 +191,7 @@ begin
   end loop;
   if cardinality(v_ids) = 0 then raise exception 'CAMPAIGN_TRIGGER_REQUIRED' using errcode = '22023'; end if;
   select coalesce(max(version_number),0)+1 into v_number from campaign_versions where campaign_id = p_campaign_id;
-  v_hash := encode(digest(jsonb_build_object('reentryPolicy',v_campaign.reentry_policy,'triggerVersionIds',v_ids)::text,'sha256'),'hex');
+  v_hash := encode(extensions.digest(jsonb_build_object('reentryPolicy',v_campaign.reentry_policy,'triggerVersionIds',v_ids)::text,'sha256'),'hex');
   insert into campaign_versions (workspace_id,campaign_id,version_number,reentry_policy,trigger_version_ids,content_hash,published_by)
   values (p_workspace_id,p_campaign_id,v_number,v_campaign.reentry_policy,v_ids,v_hash,p_actor_user_id) returning * into v_version;
   update campaigns set current_version_id = v_version.id,

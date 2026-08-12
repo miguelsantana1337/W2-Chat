@@ -78,6 +78,7 @@ create table billing_subscriptions (
   provider_updated_at timestamptz not null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  unique (workspace_id,id),
   unique (provider,environment,external_subscription_id),
   foreign key (workspace_id,customer_id) references billing_customers(workspace_id,id) on delete restrict
 );

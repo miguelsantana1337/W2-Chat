@@ -59,7 +59,7 @@ begin
     or jsonb_typeof(v_flow.draft_graph->'edges') <> 'array' then
     raise exception 'FLOW_GRAPH_INVALID' using errcode = '22023';
   end if;
-  v_hash := encode(digest(v_flow.draft_graph::text, 'sha256'), 'hex');
+  v_hash := encode(extensions.digest(v_flow.draft_graph::text, 'sha256'), 'hex');
   if v_flow.published_version_id is not null then
     select content_hash into v_current_hash from flow_versions
       where workspace_id = p_workspace_id and id = v_flow.published_version_id;

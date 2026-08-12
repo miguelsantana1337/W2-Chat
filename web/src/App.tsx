@@ -62,6 +62,72 @@ function Logo({ compact = false }: { compact?: boolean }) {
   );
 }
 
+type LegalPageKind = "privacidade" | "termos" | "exclusao";
+
+const legalPages: Record<LegalPageKind, { title: string; eyebrow: string; sections: Array<{ title: string; body: string[] }> }> = {
+  privacidade: {
+    title: "Política de Privacidade",
+    eyebrow: "Privacidade e proteção de dados",
+    sections: [
+      { title: "1. Sobre esta política", body: ["Esta política descreve como o W2 Chat trata dados no protótipo de automação de conversas e captação de contatos pelo Instagram. Cada empresa que conecta uma conta do Instagram é responsável pela sua operação e pelo relacionamento com seus próprios contatos."] },
+      { title: "2. Dados tratados", body: ["Podemos tratar dados da conta administrativa, do workspace, identificadores técnicos da integração com a Meta, comentários, mensagens, campos informados pelo contato, mídias enviadas, histórico das automações e registros técnicos de segurança e operação.", "Credenciais de integração são mantidas somente no servidor e protegidas por criptografia. O W2 Chat não usa o conteúdo das conversas para treinar modelos de inteligência artificial."] },
+      { title: "3. Finalidades", body: ["Os dados são usados para autenticar usuários, conectar contas autorizadas do Instagram, executar fluxos configurados pelo operador, organizar contatos e conversas, enviar respostas solicitadas, diagnosticar falhas e preservar segurança, auditoria e continuidade operacional."] },
+      { title: "4. Compartilhamento e infraestrutura", body: ["O funcionamento depende de serviços de infraestrutura e integração, incluindo Meta, Supabase e Vercel. O compartilhamento é limitado ao necessário para entregar, armazenar e proteger o serviço. Não vendemos dados pessoais."] },
+      { title: "5. Retenção e segurança", body: ["O W2 Chat aplica isolamento por workspace, controle de acesso por função, registros de auditoria e rotinas de retenção e exclusão. Os prazos podem variar conforme a configuração e as obrigações aplicáveis à empresa que opera o workspace."] },
+      { title: "6. Direitos do titular", body: ["Solicitações de acesso, correção, exportação, anonimização ou exclusão devem ser encaminhadas à empresa responsável pela conta do Instagram com a qual o titular interagiu. Operadores autorizados registram e acompanham essas solicitações na área Governança do W2 Chat."] },
+    ],
+  },
+  termos: {
+    title: "Termos de Uso",
+    eyebrow: "Regras do protótipo W2 Chat",
+    sections: [
+      { title: "1. Escopo", body: ["O W2 Chat é um protótipo privado de automação personalizável para Instagram. Nesta fase, o acesso é destinado a testes técnicos, validação operacional e análise da Meta. Não há plano pago nem provider de cobrança ativo."] },
+      { title: "2. Responsabilidade do operador", body: ["Quem administra um workspace deve conectar apenas contas que esteja autorizado a operar, obter as bases legais e consentimentos aplicáveis, fornecer informações verdadeiras e respeitar as políticas da Meta, a legislação e os direitos dos contatos."] },
+      { title: "3. Uso aceitável", body: ["Não é permitido usar a ferramenta para fraude, assédio, coleta ilícita, spam, violação de direitos, tentativa de acesso indevido ou qualquer automação proibida pela Meta. O acesso pode ser suspenso para proteger usuários, dados ou infraestrutura."] },
+      { title: "4. Disponibilidade do protótipo", body: ["Recursos podem ser ajustados durante os testes. Integrações dependem de plataformas externas e das permissões concedidas por elas. O operador deve revisar fluxos e mensagens antes de publicá-los e acompanhar a operação."] },
+      { title: "5. Dados e encerramento", body: ["O operador pode desconectar o canal e solicitar a exclusão do workspace pelas funções de Governança. Pedidos de titulares seguem o processo descrito na Política de Privacidade e nas instruções de exclusão de dados."] },
+    ],
+  },
+  exclusao: {
+    title: "Exclusão de Dados",
+    eyebrow: "Instruções para titulares e operadores",
+    sections: [
+      { title: "Se você conversou com uma empresa", body: ["Solicite acesso, correção ou exclusão diretamente à empresa responsável pela conta do Instagram com a qual você interagiu. Informe o perfil usado na conversa e os dados necessários para que ela confirme sua identidade sem pedir informações excessivas."] },
+      { title: "Se você administra um workspace", body: ["Entre no W2 Chat, abra Governança, registre a solicitação do titular, gere a prévia, resolva eventuais retenções legais e conclua a aprovação exigida. O processo registra evidências e executa exportação, anonimização ou exclusão conforme o pedido aprovado."] },
+      { title: "Para desconectar a Meta", body: ["Na área Configuração, desconecte o canal do Instagram para revogar a operação no W2 Chat. Você também pode remover o aplicativo pelas configurações de integrações comerciais da sua conta Meta. A desconexão impede novos eventos, mas não substitui um pedido de exclusão dos dados já armazenados."] },
+      { title: "Para excluir todo o workspace", body: ["O proprietário pode iniciar a exclusão na área Governança. A ação exige reautenticação, confirmação explícita e período de segurança. Depois da aprovação, dados operacionais são excluídos ou anonimizados e objetos privados são removidos conforme as políticas vigentes."] },
+    ],
+  },
+};
+
+function LegalPage({ kind }: { kind: LegalPageKind }) {
+  const page = legalPages[kind];
+  return (
+    <main className="legal-shell">
+      <header className="legal-header">
+        <a href="/" aria-label="Voltar ao W2 Chat"><Logo /></a>
+        <nav aria-label="Documentos legais">
+          <a href="/legal/privacidade">Privacidade</a>
+          <a href="/legal/termos">Termos</a>
+          <a href="/legal/exclusao">Exclusão de dados</a>
+        </nav>
+      </header>
+      <article className="legal-document">
+        <span className="eyebrow">{page.eyebrow}</span>
+        <h1>{page.title}</h1>
+        <p className="legal-updated">Versão do protótipo · atualizada em 12 de agosto de 2026</p>
+        {page.sections.map((section) => (
+          <section key={section.title}>
+            <h2>{section.title}</h2>
+            {section.body.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+          </section>
+        ))}
+      </article>
+      <footer className="legal-footer">W2 Chat · automação configurável para Instagram</footer>
+    </main>
+  );
+}
+
 type AuthMode = "login" | "signup" | "recovery";
 type RecoveryTokens = { accessToken: string; refreshToken: string };
 
@@ -192,6 +258,11 @@ function Login({ onSuccess }: { onSuccess: (session: AuthSession) => void }) {
             {mode !== "recovery" ? <button type="button" onClick={() => setMode("recovery")}>Esqueci a senha</button> : null}
           </div>
           <small className="login-card__help">A sessão é protegida em cookie seguro e expira automaticamente.</small>
+          <nav className="login-legal-links" aria-label="Documentos legais">
+            <a href="/legal/privacidade">Privacidade</a>
+            <a href="/legal/termos">Termos</a>
+            <a href="/legal/exclusao">Exclusão de dados</a>
+          </nav>
         </form>
       </section>
     </main>
@@ -348,7 +419,7 @@ function ResetPassword({
   );
 }
 
-export function App() {
+function ProductApp() {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [recoveryTokens, setRecoveryTokens] = useState<RecoveryTokens | null>(readRecoveryTokens);
   const [booting, setBooting] = useState(true);
@@ -566,6 +637,12 @@ export function App() {
       {toast && <div className={`toast toast--${toast.tone}`} role="status">{toast.message}</div>}
     </div>
   );
+}
+
+export function App() {
+  const legalMatch = window.location.pathname.match(/^\/legal\/(privacidade|termos|exclusao)\/?$/);
+  if (legalMatch) return <LegalPage kind={legalMatch[1] as LegalPageKind} />;
+  return <ProductApp />;
 }
 
 export function handleApiError(error: unknown, onUnauthorized: () => void) {

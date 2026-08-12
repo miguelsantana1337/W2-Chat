@@ -10,7 +10,7 @@
   "crons": [
     {
       "path": "/api/cron/process-webhooks",
-      "schedule": "* * * * *"
+      "schedule": "0 3 * * *"
     }
   ]
 }
