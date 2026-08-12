@@ -261,3 +261,13 @@ export function createApp(dependencies: AppDependencies) {
 
   return app;
 }
+
+/**
+ * A Vercel detecta src/app.ts antes de src/server.ts como entrypoint Express.
+ * O import dinâmico evita um ciclo durante o bootstrap local, onde server.ts
+ * importa createApp deste módulo para montar as dependências.
+ */
+export default async function vercelHandler(req: express.Request, res: express.Response) {
+  const { default: app } = await import("./server.js");
+  return app(req, res);
+}
